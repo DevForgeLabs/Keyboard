@@ -1,7 +1,6 @@
 package com.devforgelabs.ghosttype.engine
 
 import android.util.Log
-import android.util.LruCache
 import com.devforgelabs.ghosttype.storage.LearnedWordEntity
 import com.devforgelabs.ghosttype.storage.LexiconDao
 import kotlinx.coroutines.*
@@ -9,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.InputStream
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,7 +42,10 @@ class GhostPredictionEngine(
     val readiness: StateFlow<EngineReadiness> = _readiness.asStateFlow()
 
     private val indexedCount = AtomicInteger(0)
-    private val predictionCache = LruCache<String, SuggestionResult>(512)
+    private val predictionCache: MutableMap<String, SuggestionResult> = Collections.synchronizedMap(object : LinkedHashMap<String, SuggestionResult>(512, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SuggestionResult>?) = size > 512 })
+    private fun cacheGet(k: String) = synchronized(predictionCache) { predictionCache[k] }
+    private fun cachePut(k: String, v: SuggestionResult) { synchronized(predictionCache) { predictionCache[k] = v } }
+    private fun cacheClear() { synchronized(predictionCache) { predictionCache.clear() } }
     private val generationCounter = AtomicLong(0L)
 
     private val rejectedPairs = ConcurrentHashMap<String, Int>()
@@ -150,12 +153,12 @@ class GhostPredictionEngine(
             val ngIn = if (isGzipped) GZIPInputStream(ngramsStream) else ngramsStream
             ngramModel.loadNgramsFromStream(ngIn)
             ngramModel.rebuildUnigramFallbackIndex()
-            predictionCache.evictAll()
+            cacheClear()
             _readiness.value = EngineReadiness.READY
         } catch (e: Exception) {
             logWarn("Failed to load language pack assets; entering DEGRADED_RECOVERY", e)
             ngramModel.rebuildUnigramFallbackIndex()
-            predictionCache.evictAll()
+            cacheClear()
             _readiness.value = EngineReadiness.DEGRADED_RECOVERY
         }
     }
@@ -207,7 +210,7 @@ class GhostPredictionEngine(
             }
 
             ngramModel.rebuildUnigramFallbackIndex()
-            predictionCache.evictAll()
+            cacheClear()
         } catch (e: Exception) {
             logWarn("Failed to restore persisted user learning from Room", e)
         }
@@ -299,7 +302,7 @@ class GhostPredictionEngine(
     fun expandMacro(token: String): String? = macros[token]
 
     fun invalidateCache() {
-        predictionCache.evictAll()
+        cacheClear()
     }
 
     fun predictAsync(
@@ -319,7 +322,7 @@ class GhostPredictionEngine(
 
         val cleanPrev = precedingWords.flatMap { tokenizeUnicode(it) }.takeLast(3)
         val cacheKey = "${_readiness.value.name}|${languagePref.name}|${aggressiveness.name}|$endsWithSentencePunctuation|${cleanPrev.joinToString("")}|$currentWord"
-        predictionCache.get(cacheKey)?.let { cached ->
+        cacheGet(cacheKey)?.let { cached ->
             onResult(cached)
             return
         }
@@ -332,7 +335,7 @@ class GhostPredictionEngine(
                 languagePref = languagePref,
                 isSensitiveField = false
             )
-            predictionCache.put(cacheKey, computed)
+            cachePut(cacheKey, computed)
             if (generationCounter.get() == gen) {
                 try {
                     withContext(Dispatchers.Main.immediate) {
@@ -670,7 +673,7 @@ class GhostPredictionEngine(
             startsNewSentence = startsNewSentence,
             endsCurrentSentence = endsCurrentSentence
         )
-        predictionCache.evictAll()
+        cacheClear()
 
         val dao = lexiconDao ?: return null
         return ioScope.launch {
@@ -714,7 +717,7 @@ class GhostPredictionEngine(
         blockedWords.remove(lower)
         val safePos = exactLowerMap[lower]?.posTag ?: inferSafePosTag(clean, isMidSentenceCapitalized = true)
         insertLexicalEntry(clean, frequency = 6500, posTag = safePos, isPinnedMemory = true, userBoostCount = 25, isBaseBundled = false)
-        predictionCache.evictAll()
+        cacheClear()
 
         val dao = lexiconDao ?: return null
         return ioScope.launch {
@@ -741,7 +744,7 @@ class GhostPredictionEngine(
         if (lower.isEmpty()) return null
         blockedWords.add(lower)
         removeWordFromIndexes(lower)
-        predictionCache.evictAll()
+        cacheClear()
 
         val dao = lexiconDao ?: return null
         return ioScope.launch {
@@ -766,7 +769,7 @@ class GhostPredictionEngine(
         if (isIncognito || isSensitiveField) return null
         val pairKey = "${typed.lowercase()}->${corrected.lowercase()}"
         acceptedPairs.merge(pairKey, 1) { old, add -> (old + add).coerceAtMost(1000) }
-        predictionCache.evictAll()
+        cacheClear()
 
         val dao = lexiconDao ?: return null
         return ioScope.launch {
@@ -785,7 +788,7 @@ class GhostPredictionEngine(
         if (isIncognito || isSensitiveField) return null
         val pairKey = "${typed.lowercase()}->${corrected.lowercase()}"
         rejectedPairs.merge(pairKey, 1) { old, add -> (old + add).coerceAtMost(1000) }
-        predictionCache.evictAll()
+        cacheClear()
 
         val dao = lexiconDao ?: return null
         return ioScope.launch {
@@ -813,7 +816,7 @@ class GhostPredictionEngine(
             indexEntryIntoTrieAndBuckets(low, baseEntry)
         }
         ngramModel.removeUserUnigramsNotInBase(baseEntriesSnapshot.keys)
-        predictionCache.evictAll()
+        cacheClear()
     }
 
     /**
@@ -834,7 +837,7 @@ class GhostPredictionEngine(
                 indexEntryIntoTrieAndBuckets(low, baseEntry)
             }
         }
-        predictionCache.evictAll()
+        cacheClear()
     }
 
     private fun matchesLanguagePref(word: String, pref: LanguagePreference): Boolean {
