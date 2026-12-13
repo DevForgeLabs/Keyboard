@@ -1,0 +1,42 @@
+{
+  "packId": "en_in_v7_1",
+  "languageCode": "en-IN",
+  "displayName": "English (Global + Indian English)",
+  "version": 3,
+  "sources": [
+    {
+      "name": "TextBlob / Pattern English POS Lexicon",
+      "url": "https://github.com/sloria/TextBlob/blob/dev/src/textblob/en/en-lexicon.txt",
+      "license": "MIT / BSD-3-Clause"
+    },
+    {
+      "name": "Norvig / Project Gutenberg / Wiktionary / BNC Spelling Frequency List",
+      "url": "https://norvig.com/big.txt",
+      "license": "Public Domain / CC-BY-SA"
+    },
+    {
+      "name": "TextBlob Named Entities",
+      "url": "https://github.com/sloria/TextBlob/blob/dev/src/textblob/en/en-entities.txt",
+      "license": "MIT"
+    },
+    {
+      "name": "Python 3 Standard Library Documentation Corpus",
+      "url": "https://docs.python.org/3/license.html",
+      "license": "PSF License 2.0"
+    },
+    {
+      "name": "GhostType Curated Conversational English & Indian English Corpus",
+      "url": "https://github.com/DevForgeLabs/GhostType",
+      "license": "MIT"
+    }
+  ],
+  "corpusTokensProcessed": 161776,
+  "lexiconEntries": 86167,
+  "bigramEntries": 8359,
+  "trigramEntries": 8404,
+  "totalNgramEntries": 16763,
+  "lexiconCompressedBytes": 400810,
+  "ngramsCompressedBytes": 88029,
+  "reproducibleGeneratorScript": "scripts/build_en_in_corpus.py",
+  "supportsFutureLanguageExpansion": true
+}
