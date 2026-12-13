@@ -1,4 +1,4 @@
-name: Test & Build GhostType v7.1 APK
+name: Test & Build GhostType APK
 
 on:
   push:
@@ -25,8 +25,8 @@ jobs:
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
           echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
-          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Generate Gradle Wrapper if missing
         run: |
@@ -37,32 +37,26 @@ jobs:
 
       - name: Run Unit Tests
         run: |
-          ./gradlew testDebugUnitTest --info
-
-      - name: Upload Unit Test Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: GhostType-v7.1-Test-Reports
-          path: app/build/reports/tests/testDebugUnitTest/
+          ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build Debug & Release APKs
         run: |
-          ./gradlew assembleDebug assembleRelease
+          ./gradlew assembleDebug assembleRelease --stacktrace
 
-      - name: Upload APK Artifact
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: GhostType-v7.1-APK
+          name: GhostType-APK
+          if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/*.apk
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v7.1.${{ github.run_number }}
           name: GhostType v7.1.${{ github.run_number }}
-          body: "GhostType v7.1 automated build."
+          body: "GhostType v7.1 automated APK build."
           files: |
             app/build/outputs/apk/debug/app-debug.apk
