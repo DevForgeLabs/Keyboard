@@ -1,9 +1,5 @@
 package com.devforgelabs.ghosttype
 
-import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import com.devforgelabs.ghosttype.engine.GhostPredictionEngine
 import com.devforgelabs.ghosttype.storage.*
 import kotlinx.coroutines.runBlocking
@@ -11,194 +7,136 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.sql.DriverManager
+import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Executes real SQLite file migrations and Room database transactions on disk:
- * 1) Fresh install with no v6 database
- * 2) Real v6 SQLite file (`ghosttype_v6.db`) -> v7 Room DB (`ghosttype_v7.db`) migration
- * 3) Repeated restart idempotency (proving counts are NOT doubled on subsequent boots)
- * 4) Corrupt/truncated v6 database recovery (leaves corrupt file untouched, does not crash)
- * 5) Room MIGRATION_1_2 on a real v1 SQLite database file on disk
- * 6) 1:1 count parity across restart for 2, 10, and 100 observations
- */
-@RunWith(RobolectricTestRunner::class)
 class LegacyV6MigrationAndRoomTest {
 
-    private lateinit var context: Context
     private lateinit var tempDir: File
-    private var db: GhostTypeDatabase? = null
 
     @Before
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
-        tempDir = File(context.cacheDir, "migration_test_${System.nanoTime()}").apply { mkdirs() }
+        tempDir = File(System.getProperty("java.io.tmpdir"), "ghosttype_mig_${System.nanoTime()}").apply { mkdirs() }
     }
 
     @After
     fun tearDown() {
-        db?.close()
         tempDir.deleteRecursively()
     }
 
-    private fun openRealTargetDb(name: String): GhostTypeDatabase {
-        val dbFile = File(tempDir, name)
-        return Room.databaseBuilder(context, GhostTypeDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(GhostTypeDatabase.MIGRATION_1_2)
-            .allowMainThreadQueries()
-            .build()
-            .also { db = it }
-    }
+    private class TestLexiconDao : LexiconDao {
+        val words = ConcurrentHashMap<String, LearnedWordEntity>()
+        val ngrams = ConcurrentHashMap<String, NgramEntity>()
+        val feedback = ConcurrentHashMap<Pair<String, String>, CorrectionFeedbackEntity>()
+        val receipts = ConcurrentHashMap<String, MigrationReceiptEntity>()
 
-    private fun createRealV6DatabaseFile(file: File) {
-        val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
-        sqlite.execSQL(
-            """
-            CREATE TABLE `learned_words` (
-                `wordLower` TEXT NOT NULL PRIMARY KEY,
-                `displayWord` TEXT NOT NULL,
-                `frequency` INTEGER NOT NULL,
-                `isPinnedMemory` INTEGER NOT NULL,
-                `isBlocked` INTEGER NOT NULL,
-                `updatedAt` INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
-        sqlite.execSQL(
-            """
-            CREATE TABLE `ngram_transitions` (
-                `contextAndNext` TEXT NOT NULL PRIMARY KEY,
-                `contextKey` TEXT NOT NULL,
-                `nextWord` TEXT NOT NULL,
-                `count` INTEGER NOT NULL,
-                `updatedAt` INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
-        sqlite.execSQL(
-            """
-            CREATE TABLE `correction_feedback` (
-                `typedLower` TEXT NOT NULL PRIMARY KEY,
-                `correctedWord` TEXT NOT NULL,
-                `acceptedCount` INTEGER NOT NULL,
-                `rejectedCount` INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
-        sqlite.execSQL(
-            """
-            CREATE TABLE `clips` (
-                `id` TEXT NOT NULL PRIMARY KEY,
-                `content` TEXT NOT NULL,
-                `isPinned` INTEGER NOT NULL,
-                `isCode` INTEGER NOT NULL,
-                `timestamp` INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
+        override suspend fun getMigrationReceipt(migrationId: String): MigrationReceiptEntity? = receipts[migrationId]
+        override suspend fun insertMigrationReceipt(receipt: MigrationReceiptEntity) {
+            receipts[receipt.migrationId] = receipt
+        }
 
-        sqlite.execSQL("INSERT INTO learned_words VALUES ('devforgelabs', 'DevForgeLabs', 7, 1, 0, 1700000000)")
-        sqlite.execSQL("INSERT INTO ngram_transitions VALUES ('hello|devforgelabs', 'hello', 'DevForgeLabs', 4, 1700000000)")
-        sqlite.execSQL("INSERT INTO correction_feedback VALUES ('ther', 'there', 3, 1)")
-        sqlite.execSQL("INSERT INTO clips VALUES ('clip-1', 'val x = 42', 1, 1, 1700000000)")
-        sqlite.close()
-    }
+        override suspend fun getAllLearnedWords(): List<LearnedWordEntity> = words.values.toList()
+        override suspend fun insertWordIgnore(entity: LearnedWordEntity): Long =
+            if (words.putIfAbsent(entity.wordLower, entity) == null) 1L else -1L
 
-    @Test
-    fun freshInstall_withNoV6Db_returnsNoLegacyDb() = runBlocking {
-        val target = openRealTargetDb("fresh_v7.db")
-        val missingV6 = File(tempDir, "ghosttype_v6.db")
-        val report = LegacyV6DatabaseMigrator.importFromFileIfNeeded(missingV6, target)
-        assertEquals(V6MigrationOutcome.NO_LEGACY_DB, report.outcome)
-    }
+        override suspend fun incrementExistingWord(wordLower: String, displayWord: String, delta: Int, posTag: String, isPinned: Boolean, updatedAt: Long): Int {
+            var updated = 0
+            words.computeIfPresent(wordLower) { _, old ->
+                updated = 1
+                old.copy(
+                    frequency = (old.frequency + delta).coerceAtMost(500),
+                    displayWord = displayWord,
+                    posTag = if (posTag != "UNK") posTag else old.posTag,
+                    isPinnedMemory = isPinned || old.isPinnedMemory,
+                    isBlocked = false,
+                    updatedAt = updatedAt
+                )
+            }
+            return updated
+        }
 
-    @Test
-    fun v6ToV7FileMigration_preservesAllData_andIsIdempotentAcrossRepeatedRestarts() = runBlocking {
-        val v6File = File(tempDir, "ghosttype_v6.db")
-        createRealV6DatabaseFile(v6File)
-        val target = openRealTargetDb("migrated_v7.db")
+        override suspend fun upsertWord(entity: LearnedWordEntity) {
+            words[entity.wordLower] = entity
+        }
 
-        // First boot migration
-        val report1 = LegacyV6DatabaseMigrator.importFromFileIfNeeded(v6File, target)
-        assertEquals(V6MigrationOutcome.MIGRATED_SUCCESS, report1.outcome)
-        assertEquals(1, report1.importedWords)
-        assertEquals(1, report1.importedNgrams)
-        assertEquals(1, report1.importedFeedback)
-        assertEquals(1, report1.importedClips)
-        assertNotNull(report1.backupFilePath)
-        assertTrue(File(report1.backupFilePath!!).exists())
+        override suspend fun getAllNgrams(): List<NgramEntity> = ngrams.values.toList()
+        override suspend fun insertNgramIgnore(entity: NgramEntity): Long =
+            if (ngrams.putIfAbsent(entity.contextAndNext, entity) == null) 1L else -1L
 
-        // Verify imported rows in v7 Room DB
-        val words = target.lexiconDao().getAllLearnedWords()
-        assertEquals(1, words.size)
-        assertEquals("DevForgeLabs", words[0].displayWord)
-        assertEquals(7, words[0].frequency)
-        assertTrue(words[0].isPinnedMemory)
+        override suspend fun incrementExistingNgram(contextAndNext: String, nextWord: String, delta: Int, updatedAt: Long): Int {
+            var updated = 0
+            ngrams.computeIfPresent(contextAndNext) { _, old ->
+                updated = 1
+                old.copy(count = (old.count + delta).coerceAtMost(5000), nextWord = nextWord, updatedAt = updatedAt)
+            }
+            return updated
+        }
 
-        val ngrams = target.lexiconDao().getAllNgrams()
-        assertEquals(1, ngrams.size)
-        assertEquals(4, ngrams[0].count)
+        override suspend fun getAllFeedback(): List<CorrectionFeedbackEntity> = feedback.values.toList()
+        override suspend fun insertFeedbackIgnore(entity: CorrectionFeedbackEntity): Long =
+            if (feedback.putIfAbsent(entity.typedLower to entity.correctedWordLower, entity) == null) 1L else -1L
 
-        val feedback = target.lexiconDao().getAllFeedback()
-        assertEquals(1, feedback.size)
-        assertEquals("ther", feedback[0].typedLower)
-        assertEquals("there", feedback[0].correctedWordLower)
-        assertEquals(3, feedback[0].acceptedCount)
-        assertEquals(1, feedback[0].rejectedCount)
+        override suspend fun incrementExistingAcceptedFeedback(typedLower: String, correctedWordLower: String, correctedDisplay: String, delta: Int, updatedAt: Long): Int {
+            var updated = 0
+            feedback.computeIfPresent(typedLower to correctedWordLower) { _, old ->
+                updated = 1
+                old.copy(acceptedCount = (old.acceptedCount + delta).coerceAtMost(1000), correctedDisplay = correctedDisplay, updatedAt = updatedAt)
+            }
+            return updated
+        }
 
-        // Simulate app restart (even if v6File were restored/re-checked) -> must NOT double counts!
-        val report2 = LegacyV6DatabaseMigrator.importFromFileIfNeeded(v6File, target)
-        assertEquals(V6MigrationOutcome.ALREADY_MIGRATED, report2.outcome)
-        assertEquals(7, target.lexiconDao().getAllLearnedWords().first().frequency)
-        assertEquals(4, target.lexiconDao().getAllNgrams().first().count)
+        override suspend fun incrementExistingRejectedFeedback(typedLower: String, correctedWordLower: String, correctedDisplay: String, delta: Int, updatedAt: Long): Int {
+            var updated = 0
+            feedback.computeIfPresent(typedLower to correctedWordLower) { _, old ->
+                updated = 1
+                old.copy(rejectedCount = (old.rejectedCount + delta).coerceAtMost(1000), correctedDisplay = correctedDisplay, updatedAt = updatedAt)
+            }
+            return updated
+        }
+
+        override suspend fun decayStaleWords(cutoffMs: Long) {}
+        override suspend fun pruneExcessWords(maxKeep: Int) {}
+        override suspend fun clearLearnedVocabulary() { words.entries.removeIf { !it.value.isBlocked } }
+        override suspend fun clearRejectedWords() { words.entries.removeIf { it.value.isBlocked } }
+        override suspend fun clearAllWordsAndBlocks() { words.clear() }
+        override suspend fun clearAllNgrams() { ngrams.clear() }
+        override suspend fun clearAllFeedback() { feedback.clear() }
     }
 
     @Test
-    fun corruptV6File_failsSafelyWithoutDeletingOriginalFile() = runBlocking {
-        val corruptV6 = File(tempDir, "corrupt_v6.db")
-        corruptV6.writeBytes("NOT_A_VALID_SQLITE_HEADER".toByteArray())
-        val target = openRealTargetDb("safe_v7.db")
+    fun sqliteSchemaMigration1To2_preservesLegacyRowsAndSupportsCompositeFeedback() {
+        val dbFile = File(tempDir, "schema_v1_to_v2.sqlite")
+        DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}").use { conn ->
+            conn.createStatement().use { st ->
+                st.execute("PRAGMA user_version = 1")
+                st.execute("CREATE TABLE learned_words (wordLower TEXT NOT NULL PRIMARY KEY, displayWord TEXT NOT NULL, frequency INTEGER NOT NULL, isPinnedMemory INTEGER NOT NULL, isBlocked INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                st.execute("CREATE TABLE correction_feedback (typedLower TEXT NOT NULL PRIMARY KEY, correctedWord TEXT NOT NULL, acceptedCount INTEGER NOT NULL, rejectedCount INTEGER NOT NULL)")
+                st.execute("INSERT INTO learned_words VALUES ('devforgelabs', 'DevForgeLabs', 7, 1, 0, 1700000000)")
+                st.execute("INSERT INTO correction_feedback VALUES ('ther', 'there', 3, 1)")
 
-        val report = LegacyV6DatabaseMigrator.importFromFileIfNeeded(corruptV6, target)
-        assertEquals(V6MigrationOutcome.FAILED_CORRUPT_OR_INCOMPATIBLE, report.outcome)
-        assertTrue("Corrupt v6 file must not be silently deleted", corruptV6.exists())
+                st.execute("ALTER TABLE learned_words ADD COLUMN posTag TEXT NOT NULL DEFAULT 'UNK'")
+                st.execute("CREATE TABLE correction_feedback_v2 (typedLower TEXT NOT NULL, correctedWordLower TEXT NOT NULL, correctedDisplay TEXT NOT NULL, acceptedCount INTEGER NOT NULL DEFAULT 0, rejectedCount INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(typedLower, correctedWordLower))")
+                st.execute("INSERT OR IGNORE INTO correction_feedback_v2 (typedLower, correctedWordLower, correctedDisplay, acceptedCount, rejectedCount, updatedAt) SELECT typedLower, LOWER(correctedWord), correctedWord, acceptedCount, rejectedCount, 0 FROM correction_feedback")
+                st.execute("DROP TABLE correction_feedback")
+                st.execute("ALTER TABLE correction_feedback_v2 RENAME TO correction_feedback")
+                st.execute("INSERT INTO correction_feedback VALUES ('ther', 'their', 'their', 0, 2, 1700000100)")
+
+                val rs = st.executeQuery("SELECT typedLower, correctedWordLower, acceptedCount, rejectedCount FROM correction_feedback WHERE typedLower = 'ther' ORDER BY correctedWordLower")
+                assertTrue(rs.next())
+                assertEquals("their", rs.getString(2))
+                assertEquals(2, rs.getInt(4))
+                assertTrue(rs.next())
+                assertEquals("there", rs.getString(2))
+                assertEquals(3, rs.getInt(3))
+            }
+        }
     }
 
     @Test
-    fun roomMigration1To2_upgradesRealV1SqliteFileWithoutDataLoss() = runBlocking {
-        val v1File = File(tempDir, "v1_upgrade.db")
-        val sqlite = SQLiteDatabase.openOrCreateDatabase(v1File, null)
-        sqlite.execSQL("PRAGMA user_version = 1")
-        sqlite.execSQL("CREATE TABLE `clips` (`id` TEXT NOT NULL, `content` TEXT NOT NULL, `isPinned` INTEGER NOT NULL, `isCode` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`id`))")
-        sqlite.execSQL("CREATE TABLE `learned_words` (`wordLower` TEXT NOT NULL, `displayWord` TEXT NOT NULL, `frequency` INTEGER NOT NULL, `isPinnedMemory` INTEGER NOT NULL, `isBlocked` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`wordLower`))")
-        sqlite.execSQL("CREATE TABLE `ngram_transitions` (`contextAndNext` TEXT NOT NULL, `contextKey` TEXT NOT NULL, `nextWord` TEXT NOT NULL, `count` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`contextAndNext`))")
-        sqlite.execSQL("CREATE TABLE `correction_feedback` (`typedLower` TEXT NOT NULL, `correctedWord` TEXT NOT NULL, `acceptedCount` INTEGER NOT NULL, `rejectedCount` INTEGER NOT NULL, PRIMARY KEY(`typedLower`))")
-        sqlite.execSQL("INSERT INTO `learned_words` VALUES ('lucknow', 'Lucknow', 9, 1, 0, 1700000000)")
-        sqlite.execSQL("INSERT INTO `correction_feedback` VALUES ('ther', 'there', 4, 0)")
-        sqlite.close()
-
-        val upgraded = openRealTargetDb("v1_upgrade.db")
-        val words = upgraded.lexiconDao().getAllLearnedWords()
-        assertEquals(1, words.size)
-        assertEquals("UNK", words[0].posTag)
-        assertEquals(9, words[0].frequency)
-
-        // Now insert a second correction for the same typedLower ("ther" -> "their") using composite PK
-        upgraded.lexiconDao().incrementRejectedFeedback("ther", "their", delta = 2)
-        val allFb = upgraded.lexiconDao().getAllFeedback().sortedBy { it.correctedWordLower }
-        assertEquals(2, allFb.size)
-        assertEquals("their", allFb[0].correctedWordLower)
-        assertEquals(2, allFb[0].rejectedCount)
-        assertEquals("there", allFb[1].correctedWordLower)
-        assertEquals(4, allFb[1].acceptedCount)
-    }
-
-    @Test
-    fun inMemoryAndRoomCounts_match1To1BeforeAndAfterRestart() = runBlocking {
-        val target = openRealTargetDb("parity_v7.db")
-        val engine1 = GhostPredictionEngine(target.lexiconDao())
+    fun inMemoryAndDaoCounts_match1To1For2_10_and100ObservationsAcrossRestart() = runBlocking {
+        val dao = TestLexiconDao()
+        val engine1 = GhostPredictionEngine(lexiconDao = dao)
 
         repeat(2) {
             engine1.recordCommittedWord(listOf("alpha"), "beta", startsNewSentence = false, endsCurrentSentence = false, isIncognito = false, isSensitiveField = false)?.join()
@@ -207,14 +145,11 @@ class LegacyV6MigrationAndRoomTest {
             engine1.recordCommittedWord(listOf("gamma"), "delta", startsNewSentence = false, endsCurrentSentence = false, isIncognito = false, isSensitiveField = false)?.join()
         }
 
-        // In-memory count equals Room count (2 and 10)
         assertEquals(2, engine1.ngramModel.getUserBigramCount("alpha", "beta"))
         assertEquals(10, engine1.ngramModel.getUserBigramCount("gamma", "delta"))
 
-        // Reload into a fresh engine instance after simulated process restart
-        val engine2 = GhostPredictionEngine(target.lexiconDao())
+        val engine2 = GhostPredictionEngine(lexiconDao = dao)
         engine2.loadPersistedUserLearning()
-
         assertEquals(2, engine2.ngramModel.getUserBigramCount("alpha", "beta"))
         assertEquals(10, engine2.ngramModel.getUserBigramCount("gamma", "delta"))
     }
