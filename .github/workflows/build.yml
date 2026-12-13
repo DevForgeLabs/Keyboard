@@ -21,8 +21,12 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Generate Gradle Wrapper if missing
         run: |
@@ -59,6 +63,6 @@ jobs:
         with:
           tag_name: v7.1.${{ github.run_number }}
           name: GhostType v7.1.${{ github.run_number }}
-          body: "GhostType v7.1: Cross-file v6->v7 Room SQLite migration, sentence-boundary N-gram learning fix, 1:1 memory/DB count parity, strict pre-mutation privacy guards, complete clear-learned-data, and honest translation states."
+          body: "GhostType v7.1 automated build."
           files: |
             app/build/outputs/apk/debug/app-debug.apk
