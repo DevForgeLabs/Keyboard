@@ -804,7 +804,7 @@ class GhostPredictionEngine(
         blockedWords.clear()
         lastAutoCorrection = null
 
-        val nonBaseKeys = exactLowerMap.keys.filter { it !in baseEntriesSnapshot }.toList()
+        val nonBaseKeys = exactLowerMap.keys.filter { !baseEntriesSnapshot.containsKey(it) }.toList()
         for (k in nonBaseKeys) {
             removeWordFromIndexes(k)
         }
