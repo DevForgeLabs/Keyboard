@@ -101,6 +101,8 @@ jobs:
             find . -maxdepth 6 -type d -name outputs -print | head -100 | while IFS= read -r dir; do echo "::notice title=Build output directory::$dir"; done
             find app/build/outputs -maxdepth 8 -type f -print 2>/dev/null | head -100 | while IFS= read -r file; do echo "::notice title=Output file::$file"; done
             find app/build/outputs -maxdepth 8 -type d -print 2>/dev/null | head -100 | while IFS= read -r dir; do echo "::notice title=Output subdirectory::$dir"; done
+          grep '^> Task' "$RUNNER_TEMP/build.log" | tail -80 | while IFS= read -r task; do echo "::notice title=Gradle task::$task"; done
+          find app/build/intermediates -maxdepth 5 -type d -print 2>/dev/null | head -100 | while IFS= read -r dir; do echo "::notice title=Intermediate directory::$dir"; done
           fi
 
       - name: Add APK build failure details to run summary
