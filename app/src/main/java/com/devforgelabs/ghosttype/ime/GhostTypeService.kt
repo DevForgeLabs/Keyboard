@@ -85,6 +85,7 @@ class GhostTypeService : InputMethodService(),
     override fun onCreate() {
         lifecycleDispatcher.onServicePreSuperOnCreate()
         super.onCreate()
+        savedStateController.performAttach()
         savedStateController.performRestore(null)
         database = GhostTypeDatabase.get(this)
         predictionEngine = GhostPredictionEngine(database.lexiconDao())
@@ -157,11 +158,10 @@ class GhostTypeService : InputMethodService(),
                 GhostTypeKeyboardUI(service = this@GhostTypeService)
             }
         }
-        window?.window?.decorView?.let { decor ->
-            decor.setViewTreeLifecycleOwner(this)
-            decor.setViewTreeViewModelStoreOwner(this)
-            decor.setViewTreeSavedStateRegistryOwner(this)
-        }
+        // Attach ownership directly to the IME root view so Compose works across OEM window trees.
+        composeView.setViewTreeLifecycleOwner(this)
+        composeView.setViewTreeViewModelStoreOwner(this)
+        composeView.setViewTreeSavedStateRegistryOwner(this)
         return composeView
     }
 
