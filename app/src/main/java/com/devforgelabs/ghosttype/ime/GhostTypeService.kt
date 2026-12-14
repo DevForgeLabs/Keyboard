@@ -84,9 +84,9 @@ class GhostTypeService : InputMethodService(),
 
     override fun onCreate() {
         super.onCreate()
-        lifecycleRegistry.currentState = Lifecycle.State.CREATED
         savedStateController.performAttach()
         savedStateController.performRestore(null)
+        lifecycleRegistry.currentState = Lifecycle.State.CREATED
         database = GhostTypeDatabase.get(this)
         predictionEngine = GhostPredictionEngine(database.lexiconDao())
         serviceScope.launch {
