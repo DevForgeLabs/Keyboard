@@ -93,8 +93,8 @@ object EditDistanceMetrics {
 
     fun collapseRepeatedRuns(word: String): List<String> {
         val variants = LinkedHashSet<String>()
-        val collapsedTriple = word.replace(Regex("(.)\1{2,}"), "$1$1")
-        val collapsedDouble = word.replace(Regex("(.)\1+"), "$1")
+        val collapsedTriple = word.replace(Regex("""(.)\1{2,}"""), "$1$1")
+        val collapsedDouble = word.replace(Regex("""(.)\1+"""), "$1")
         if (collapsedTriple != word) variants.add(collapsedTriple)
         if (collapsedDouble != word) variants.add(collapsedDouble)
         return variants.toList()
