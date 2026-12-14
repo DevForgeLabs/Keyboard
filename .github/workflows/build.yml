@@ -115,6 +115,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/build.log" ]; then
             echo '## APK build failure details' >> "$GITHUB_STEP_SUMMARY"
             tail -n 120 "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+            grep -n -E 'FAILURE:|What went wrong:|Execution failed for task|Caused by:|(^|[[:space:]])e: | error:' "$RUNNER_TEMP/build.log" | tail -40 | sed 's/%/%25/g; s/\r/%0D/g' | while IFS= read -r line; do echo "::error title=Gradle failure::$line"; done
           fi
 
       - name: Upload APKs
