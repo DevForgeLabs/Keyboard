@@ -90,24 +90,7 @@ jobs:
       - name: Build debug and release APKs
         run: |
           set -o pipefail
-          gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:packageDebug :app:packageRelease --rerun-tasks --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
-
-      - name: Show generated APK paths
-        if: always()
-        run: |
-          echo '## Generated APK paths' >> "$GITHUB_STEP_SUMMARY"
-          find . -type f -name '*.apk' -print | tee "$RUNNER_TEMP/apk-paths.txt" >> "$GITHUB_STEP_SUMMARY"
-          if [ -s "$RUNNER_TEMP/apk-paths.txt" ]; then
-            while IFS= read -r apk; do echo "::notice title=Generated APK::$apk"; done < "$RUNNER_TEMP/apk-paths.txt"
-          else
-            echo 'No APK files were present in the workspace after assembly.' >> "$GITHUB_STEP_SUMMARY"
-            echo '::error title=APK files missing::Gradle assembly finished but produced no APKs under the checked-out workspace.'
-            find . -maxdepth 6 -type d -name outputs -print | head -100 | while IFS= read -r dir; do echo "::notice title=Build output directory::$dir"; done
-            find app/build/outputs -maxdepth 8 -type f -print 2>/dev/null | head -100 | while IFS= read -r file; do echo "::notice title=Output file::$file"; done
-            find app/build/outputs -maxdepth 8 -type d -print 2>/dev/null | head -100 | while IFS= read -r dir; do echo "::notice title=Output subdirectory::$dir"; done
-          grep '^> Task' "$RUNNER_TEMP/build.log" | tail -80 | while IFS= read -r task; do echo "::notice title=Gradle task::$task"; done
-          find app/build/intermediates -maxdepth 5 -type d -print 2>/dev/null | head -100 | while IFS= read -r dir; do echo "::notice title=Intermediate directory::$dir"; done
-          fi
+          gradle --no-daemon :app:assembleDebug :app:assembleRelease --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Add APK build failure details to run summary
         if: failure()
@@ -125,4 +108,6 @@ jobs:
           name: GhostType-Android-${{ github.run_number }}
           if-no-files-found: warn
           retention-days: 14
-          path: '**/*.apk'
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
