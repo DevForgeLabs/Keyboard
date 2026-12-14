@@ -1,5 +1,6 @@
 package com.devforgelabs.ghosttype
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -20,16 +21,35 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.devforgelabs.ghosttype.ime.GhostTypeService
 import com.devforgelabs.ghosttype.updater.GitHubUpdater
 import com.devforgelabs.ghosttype.updater.ReleaseInfo
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val imeEnabledState = mutableStateOf(false)
+    private val imeDefaultState = mutableStateOf(false)
+
+    private fun refreshInputMethodStatus() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val componentId = ComponentName(this, GhostTypeService::class.java).flattenToString()
+        imeEnabledState.value = imm.enabledInputMethodList.any { it.id == componentId }
+        imeDefaultState.value = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == componentId
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshInputMethodStatus()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshInputMethodStatus()
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
+            val imeEnabled by imeEnabledState
+            val imeIsDefault by imeDefaultState
             var repo by remember { mutableStateOf("DevForgeLabs/GhostType") }
             var statusText by remember { mutableStateOf("Installed: v7.1.0") }
             var pendingRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
@@ -53,21 +73,43 @@ class MainActivity : ComponentActivity() {
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("1. Enable GhostType in Settings", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (imeEnabled) "1. GhostType is Enabled ✓" else "1. Enable GhostType in Settings",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
 
                 OutlinedButton(
                     onClick = {
-                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.showInputMethodPicker()
+                        if (!imeEnabled) {
+                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                        } else {
+                            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                            imm.showInputMethodPicker()
+                        }
                     },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("2. Set GhostType as Default Keyboard", color = Color.White)
+                    Text(
+                        if (imeIsDefault) "2. GhostType is the Default ✓" else "2. Set GhostType as Default Keyboard",
+                        color = Color.White
+                    )
                 }
+
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    when {
+                        !imeEnabled -> "Turn on GhostType in Android keyboard settings, then return here."
+                        !imeIsDefault -> "GhostType is enabled. Choose it in the keyboard picker."
+                        else -> "Ready. Open any text field to use GhostType."
+                    },
+                    color = Color(0xFF888888),
+                    fontSize = 12.sp
+                )
 
                 Spacer(Modifier.height(28.dp))
 
