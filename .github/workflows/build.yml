@@ -101,6 +101,19 @@ jobs:
             grep -n -E 'FAILURE:|What went wrong:|Execution failed for task|Caused by:|(^|[[:space:]])e: | error:' "$RUNNER_TEMP/build.log" | tail -40 | sed 's/%/%25/g; s/\r/%0D/g' | while IFS= read -r line; do echo "::error title=Gradle failure::$line"; done
           fi
 
+      - name: Verify APK advertises GhostType as an input method
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/ghosttype-manifest.txt"
+          grep -Fq 'com.devforgelabs.ghosttype.ime.GhostTypeService' "$RUNNER_TEMP/ghosttype-manifest.txt"
+          grep -Fq 'android.permission.BIND_INPUT_METHOD' "$RUNNER_TEMP/ghosttype-manifest.txt"
+          grep -Fq 'android.view.InputMethod' "$RUNNER_TEMP/ghosttype-manifest.txt"
+          grep -Fq 'android.view.im' "$RUNNER_TEMP/ghosttype-manifest.txt"
+          "$AAPT" dump xmltree "$APK" res/xml/method.xml > "$RUNNER_TEMP/ghosttype-method.txt"
+          grep -Fq 'AsciiCapable' "$RUNNER_TEMP/ghosttype-method.txt"
+
       - name: Upload APKs
         if: always()
         uses: actions/upload-artifact@v4

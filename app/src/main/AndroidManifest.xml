@@ -26,10 +26,10 @@
             android:enabled="true"
             android:exported="true"
             android:label="@string/app_name"
+            android:description="@string/ime_description"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
-                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data
                 android:name="android.view.im"

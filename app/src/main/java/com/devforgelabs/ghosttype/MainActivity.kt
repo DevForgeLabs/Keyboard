@@ -27,14 +27,17 @@ import com.devforgelabs.ghosttype.updater.ReleaseInfo
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val imeRegisteredState = mutableStateOf(false)
     private val imeEnabledState = mutableStateOf(false)
     private val imeDefaultState = mutableStateOf(false)
 
     private fun refreshInputMethodStatus() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val componentId = ComponentName(this, GhostTypeService::class.java).flattenToString()
+        imeRegisteredState.value = imm.inputMethodList.any { it.id == componentId }
         imeEnabledState.value = imm.enabledInputMethodList.any { it.id == componentId }
-        imeDefaultState.value = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == componentId
+        val selectedIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        imeDefaultState.value = selectedIme == componentId || selectedIme?.startsWith("$componentId;") == true
     }
 
     override fun onResume() {
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
+            val imeRegistered by imeRegisteredState
             val imeEnabled by imeEnabledState
             val imeIsDefault by imeDefaultState
             var repo by remember { mutableStateOf("DevForgeLabs/GhostType") }
@@ -74,7 +78,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
                     Text(
-                        if (imeEnabled) "1. GhostType is Enabled ✓" else "1. Enable GhostType in Settings",
+                        when {
+                            !imeRegistered -> "1. Android hasn't registered GhostType"
+                            imeEnabled -> "1. GhostType is Enabled ✓"
+                            else -> "1. Enable GhostType in Settings"
+                        },
                         color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
@@ -103,11 +111,12 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when {
-                        !imeEnabled -> "Turn on GhostType in Android keyboard settings, then return here."
-                        !imeIsDefault -> "GhostType is enabled. Choose it in the keyboard picker."
-                        else -> "Ready. Open any text field to use GhostType."
+                        !imeRegistered -> "Android cannot see GhostType's keyboard service. If it stays this way after reinstalling and restarting, send us your phone model and Android version."
+                        !imeEnabled -> "In Android settings, open On-screen keyboard or Manage keyboards, turn on GhostType, then return here."
+                        !imeIsDefault -> "GhostType is enabled. Tap the second button, then choose GhostType in the system keyboard picker."
+                        else -> "Ready. Open any text field to type with GhostType."
                     },
-                    color = Color(0xFF888888),
+                    color = if (imeRegistered) Color(0xFF888888) else Color(0xFFFF7777),
                     fontSize = 12.sp
                 )
 
