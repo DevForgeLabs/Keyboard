@@ -36,8 +36,8 @@ import java.util.UUID
 class GhostTypeService : InputMethodService(),
     LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner, SensorEventListener {
 
-    private val lifecycleDispatcher = ServiceLifecycleDispatcher(this)
-    override val lifecycle: Lifecycle get() = lifecycleDispatcher.lifecycle
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore = ViewModelStore()
     private val savedStateController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
@@ -83,8 +83,8 @@ class GhostTypeService : InputMethodService(),
     }
 
     override fun onCreate() {
-        lifecycleDispatcher.onServicePreSuperOnCreate()
         super.onCreate()
+        lifecycleRegistry.currentState = Lifecycle.State.CREATED
         savedStateController.performAttach()
         savedStateController.performRestore(null)
         database = GhostTypeDatabase.get(this)
@@ -108,6 +108,7 @@ class GhostTypeService : InputMethodService(),
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         composingBuffer.clear()
         predictionEngine.lastAutoCorrection = null
         val profile = EditorContextAnalyzer.analyze(info)
@@ -132,6 +133,7 @@ class GhostTypeService : InputMethodService(),
         finishComposing()
         super.onFinishInputView(finishingInput)
         sensorManager?.unregisterListener(this)
+        lifecycleRegistry.currentState = Lifecycle.State.CREATED
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -452,7 +454,7 @@ class GhostTypeService : InputMethodService(),
     override fun onDestroy() {
         clipboardManager.removePrimaryClipChangedListener(clipListener)
         sensorManager?.unregisterListener(this)
-        lifecycleDispatcher.onServicePreSuperOnDestroy()
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
         super.onDestroy()
     }
