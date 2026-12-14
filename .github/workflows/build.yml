@@ -86,16 +86,19 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build debug and release APKs
-        run: gradle --no-daemon assembleDebug assembleRelease --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Show generated APK paths
         if: always()
         run: |
           echo '## Generated APK paths' >> "$GITHUB_STEP_SUMMARY"
           find . -type f -name '*.apk' -print | tee "$RUNNER_TEMP/apk-paths.txt" >> "$GITHUB_STEP_SUMMARY"
-          if [ ! -s "$RUNNER_TEMP/apk-paths.txt" ]; then
+          if [ -s "$RUNNER_TEMP/apk-paths.txt" ]; then
+            while IFS= read -r apk; do echo "::notice title=Generated APK::$apk"; done < "$RUNNER_TEMP/apk-paths.txt"
+          else
             echo 'No APK files were present in the workspace after assembly.' >> "$GITHUB_STEP_SUMMARY"
-            find app/build/outputs -maxdepth 6 -type f -print 2>/dev/null | head -100 >> "$GITHUB_STEP_SUMMARY" || true
+            echo '::error title=APK files missing::Gradle assembly finished but produced no APKs under the checked-out workspace.'
+            find . -maxdepth 6 -type d -name outputs -print | head -100 | while IFS= read -r dir; do echo "::notice title=Build output directory::$dir"; done
           fi
 
       - name: Add APK build failure details to run summary
