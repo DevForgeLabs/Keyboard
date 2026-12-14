@@ -39,7 +39,9 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/tests.log"
+        run: |
+          set -o pipefail
+          gradle --no-daemon testDebugUnitTest --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
       - name: Add test failure details to run summary
         if: failure()
@@ -86,7 +88,9 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build debug and release APKs
-        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:packageDebug :app:packageRelease --rerun-tasks --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:packageDebug :app:packageRelease --rerun-tasks --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Show generated APK paths
         if: always()
@@ -118,6 +122,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GhostType-Android-${{ github.run_number }}
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
           path: '**/*.apk'
