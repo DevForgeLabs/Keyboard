@@ -83,7 +83,16 @@ class MainActivity : ComponentActivity() {
                 Text("GHOSTTYPE", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("Offline Predictive & Autocorrect IME", color = Color(0xFF999999), fontSize = 13.sp)
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { context.startActivity(Intent(context, PrototypeActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF66C5F)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("OPEN KEYBOARD PROTOTYPE", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
 
                 Button(
                     onClick = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },

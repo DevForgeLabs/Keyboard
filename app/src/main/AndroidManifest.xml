@@ -28,6 +28,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PrototypeActivity"
+            android:exported="false" />
+
         <service
             android:name=".ime.GhostTypeService"
             android:enabled="true"
