@@ -1,38 +1,30 @@
-# GhostType Android IME (`v7.1.0`)
+# GhostType Android Keyboard
 
-AMOLED Monochrome Native Android Keyboard (`InputMethodService`) built with Kotlin, Jetpack Compose, Room SQLite, and an offline statistical language & autocorrection engine.
+GhostType is an Android input method backed by a locally bundled WebView keyboard. The launcher and the real system keyboard use the same expanded UI in `app/src/main/assets/ghosttype/`; the original web keyboard ZIP and its extracted source remain preserved in the repository as requested.
 
-## What Was Fixed in `v7.1.0`
-1. **Cross-File V6 $\rightarrow$ V7 Database Migration (`LegacyV6DatabaseMigrator.kt` & `GhostTypeDatabase.kt`):**
-   - Migrates existing `ghosttype_v6.db` user vocabulary, N-gram transition counts, pair-specific correction feedback, and bounded clips into `ghosttype_v7.db` inside an atomic Room `@Transaction`.
-   - Enforces idempotency via `migration_receipts` so repeated app restarts never double-count records.
-   - Validates `PRAGMA integrity_check` and table schemas before reading, and renames `ghosttype_v6.db` to `ghosttype_v6.db.migrated.bak` only after transaction commit and post-import verification succeed.
-2. **Sentence-Ending N-Gram Learning (`NgramLanguageModel.kt` & `GhostTypeService.kt`):**
-   - Separates `startsNewSentence` from `endsCurrentSentence`.
-   - Typing `"I like pizza."` learns `I -> like`, `like -> pizza`, `I like -> pizza`, and `pizza -> </s>`, without falsely recording `<s> -> pizza` as a sentence-start word.
-3. **1:1 In-Memory & Database Count Parity:**
-   - Uses a single unified increment (`NgramLanguageModel.LEARNING_DELTA = 1`) in memory and Room SQLite so process restarts cause zero ranking drift.
-4. **Strict Pre-Mutation Privacy Guards (`GhostPredictionEngine.kt`):**
-   - Checks `if (isIncognito || isSensitiveField) return null` at line 1 of every learning, feedback, block, pin, and persistence method.
-5. **Complete Clear-Learned-Data (`GhostPredictionEngine.clearLearnedVocabulary`):**
-   - Removes all non-base user-added words from `exactLowerMap`, the Prefix Trie, length/prefix/phonetic buckets, and unigram counts; clears user N-grams, accepted/rejected feedback, blocked words, and `LruCache`, while preserving the bundled base dictionary and base N-gram model.
-6. **Honest Translation Architecture (`HybridTranslatorEngine.kt`):**
-   - Explicitly separates offline English $\leftrightarrow$ Hindi word/phrase lookup from online-only language pairs, returning explicit `UNSUPPORTED_OFFLINE` / `NETWORK_ERROR` statuses instead of returning unchanged source text.
+## Features
 
-## Bundled Offline Corpus (`app/src/main/assets/lang_en_in/`)
-- **Reproducible Generator:** `scripts/build_en_in_corpus.py`
-- **Total Corpus Tokens Processed:** `161,776`
-- **Lexicon Rows (`lexicon.tsv.gz`):** `86,167` (`400,810` bytes GZIP)
-- **Bigram Rows (`ngrams.tsv.gz`):** `8,359`
-- **Trigram Rows (`ngrams.tsv.gz`):** `8,404`
-- **Total Statistical N-Gram Rows:** `16,763` (`88,029` bytes GZIP)
+- Dark letter and multi-layer symbol layouts, emoji drawer, suggestions, autocorrection, capitalization, and double-space punctuation.
+- A lower cursor pad with word/character movement, delete-word control, and the custom 愛 symbol.
+- Emoji sizing and floating drawer, one-handed layout, keyboard brightness, click sounds, and mousepad sensitivity controls.
+- Offline English, हिन्दी, and Hinglish dictionary/phrase helper. Unrecognized words are preserved as typed; there is no network translation fallback.
+- Optional Android on-device speech recognition. It requires microphone permission and a supported device/on-device speech model; GhostType does not fall back to remote recognition.
+- Session-only learned words and no local persistence of typed text or preferences.
 
-## Building & Testing
-### Via GitHub Actions (Termux / Mobile Workflow)
-Push this repository to GitHub (`main` branch). `.github/workflows/build.yml` runs `./gradlew testDebugUnitTest --info`, archives JUnit reports, builds Debug and Release APKs, and attaches `app-debug.apk` to GitHub Releases.
+The standalone screen is useful for trying the layout and translation. To type in other apps, tap **Use keyboard** in GhostType and enable the input method in Android settings; then select GhostType from the keyboard picker. You can open the settings modal's microphone control to grant permission before trying voice input. On supported Android 12+ devices with an installed offline recognition model, voice uses Android's on-device recognizer.
 
-### Via Android Studio / Gradle CLI
+The original `ghosttype-web-keyboard.zip` and extracted `app/src/main/assets/webkeyboard/` are retained. The older `ime/` asset folder is also retained for compatibility with the repository's asset-integrity checks; the system input method now loads the expanded `ghosttype/` UI.
+
+## Download APKs
+
+Every push and manual workflow run builds Debug and Release APKs. Open **Actions**, select the latest **GhostType Web Keyboard APK** workflow, and download the `GhostType-Web-Keyboard-<run number>` artifact. The Debug APK is easiest to install for testing.
+
+The workflow checks the preserved ZIP and extracted files, builds both variants, and confirms that the launcher app, Android IME service, and keyboard assets are packaged.
+
+## Build locally
+
+With JDK 17, Gradle 8.11.1, and Android SDK 35 installed:
+
 ```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug assembleRelease
+gradle :app:assembleDebug :app:assembleRelease
 ```

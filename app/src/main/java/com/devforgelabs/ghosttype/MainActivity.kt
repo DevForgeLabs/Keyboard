@@ -1,126 +1,201 @@
 package com.devforgelabs.ghosttype
 
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import android.provider.Settings
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.view.inputmethod.InputMethodManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.devforgelabs.ghosttype.updater.GitHubUpdater
-import com.devforgelabs.ghosttype.updater.ReleaseInfo
-import kotlinx.coroutines.launch
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
 
-class MainActivity : ComponentActivity() {
+/** Hosts the complete offline keyboard app and provides tightly scoped Android APIs. */
+class MainActivity : Activity() {
+    private var keyboardWebView: WebView? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var pendingVoiceLanguage = "en-IN"
+    private var startVoiceAfterPermission = false
+    private var pageReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            val context = LocalContext.current
-            val scope = rememberCoroutineScope()
-            var repo by remember { mutableStateOf("DevForgeLabs/GhostType") }
-            var statusText by remember { mutableStateOf("Installed: v7.1.0") }
-            var pendingRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("GHOSTTYPE", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("Offline Predictive & Autocorrect IME", color = Color(0xFF999999), fontSize = 13.sp)
-                Spacer(Modifier.height(28.dp))
-
-                Button(
-                    onClick = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD9D9D9)),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("1. Enable GhostType in Settings", color = Color.Black, fontWeight = FontWeight.Bold)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        keyboardWebView = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    return !request.url.toString().startsWith("file:///android_asset/ghosttype/")
                 }
 
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedButton(
-                    onClick = {
-                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.showInputMethodPicker()
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("2. Set GhostType as Default Keyboard", color = Color.White)
-                }
-
-                Spacer(Modifier.height(28.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF0E0E0E), RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFF262626), RoundedCornerShape(12.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("GITHUB SELF-UPDATER", color = Color(0xFFAAAAAA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = repo,
-                        onValueChange = { repo = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(statusText, color = Color(0xFF888888), fontSize = 12.sp)
-
-                    Button(
-                        onClick = {
-                            statusText = "Checking GitHub Releases..."
-                            scope.launch {
-                                val release = GitHubUpdater.checkLatestRelease(repo.trim(), "7.1.0")
-                                if (release != null) {
-                                    pendingRelease = release
-                                    statusText = "Update found: ${release.tagName}"
-                                } else {
-                                    statusText = "You are on the latest version."
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Check for Updates", color = Color.White)
-                    }
-
-                    pendingRelease?.let { rel ->
-                        Button(
-                            onClick = {
-                                statusText = "Downloading ${rel.tagName}..."
-                                scope.launch { GitHubUpdater.downloadAndPromptInstall(context, rel.downloadUrl) }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD9D9D9)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Allow & Install ${rel.tagName}", color = Color.Black, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    pageReady = true
                 }
             }
+            addJavascriptInterface(AppBridge(), "GhostTypeBridge")
+            loadUrl("file:///android_asset/ghosttype/index.html")
         }
+        setContentView(keyboardWebView)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MICROPHONE) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                if (startVoiceAfterPermission) startOfflineVoice(pendingVoiceLanguage)
+                else postStatus("Microphone permission granted")
+            } else postStatus("Microphone permission denied; voice input was not started")
+            startVoiceAfterPermission = false
+        }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        keyboardWebView?.apply {
+            stopLoading()
+            loadUrl("about:blank")
+            removeJavascriptInterface("GhostTypeBridge")
+            destroy()
+        }
+        keyboardWebView = null
+        super.onDestroy()
+    }
+
+    private inner class AppBridge {
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("GhostType", text))
+                postStatus("Copied privately to the device clipboard")
+            }
+        }
+
+        @JavascriptInterface
+        fun requestMicrophone() {
+            runOnUiThread { requestMicIfNeeded() }
+        }
+
+        @JavascriptInterface
+        fun setupKeyboard() {
+            runOnUiThread {
+                val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                if (manager.enabledInputMethodList.none { it.packageName == packageName }) {
+                    startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } else manager.showInputMethodPicker()
+            }
+        }
+
+        @JavascriptInterface
+        fun showImePicker() {
+            runOnUiThread {
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            }
+        }
+
+        @JavascriptInterface
+        fun startVoice(language: String) {
+            runOnUiThread {
+                pendingVoiceLanguage = if (language == "hi" || language == "hi-IN") "hi-IN" else "en-IN"
+                requestMicIfNeeded(startAfterGrant = true)
+            }
+        }
+    }
+
+    private fun requestMicIfNeeded(startAfterGrant: Boolean = false) {
+        startVoiceAfterPermission = startAfterGrant
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (startAfterGrant) startOfflineVoice(pendingVoiceLanguage) else postStatus("Microphone permission is ready")
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
+        }
+    }
+
+    private fun startOfflineVoice(language: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            postStatus("On-device speech recognition is unavailable on this device; no online fallback was used")
+            return
+        }
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = try {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        } catch (_: Exception) {
+            postStatus("Could not start the on-device speech recognizer")
+            return
+        }
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = postStatus("Listening on this device…")
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = postStatus("Finishing offline recognition…")
+            override fun onError(error: Int) {
+                postStatus("Offline voice input failed ($error). Tap the mic to retry")
+                destroyRecognizer()
+            }
+            override fun onResults(results: Bundle?) {
+                val recognized = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (recognized.isNotBlank()) {
+                    keyboardWebView?.evaluateJavascript("window.ghostTypeAcceptVoiceText && window.ghostTypeAcceptVoiceText(${JSONObject.quote(recognized)});", null)
+                    postStatus("Inserted using on-device voice")
+                } else postStatus("No speech recognized")
+                destroyRecognizer()
+            }
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak privately on device")
+        }
+        try {
+            postStatus("Starting on-device voice…")
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            postStatus("Could not start offline voice input")
+            destroyRecognizer()
+        }
+    }
+
+    private fun destroyRecognizer() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+    }
+
+    private fun postStatus(message: String) {
+        runOnUiThread {
+            if (!pageReady) return@runOnUiThread
+            keyboardWebView?.evaluateJavascript("window.ghostTypeVoiceStatus && window.ghostTypeVoiceStatus(${JSONObject.quote(message)});", null)
+        }
+    }
+
+    companion object {
+        private const val REQUEST_MICROPHONE = 74
     }
 }
