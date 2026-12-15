@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GhostType Web Keyboard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div class="editor-container">
+    <div class="toolbar">
+      <span>GhostType Engine • <strong id="wordCount">0</strong> words</span>
+      <div class="toolbar-actions">
+        <button class="tool-btn" id="soundBtn" title="Toggle key click sound">Sound: ON</button>
+        <button class="tool-btn" id="learnBtn" title="Save custom words from text">Learn Words</button>
+        <button class="tool-btn" id="copyBtn">Copy</button>
+        <button class="tool-btn" id="clearBtn">Clear</button>
+      </div>
+    </div>
+    <!-- inputmode="none" prevents native mobile OS keyboard from overlapping -->
+    <textarea id="editor" inputmode="none" placeholder="Tap keys below to type with live predictions, auto-capitalization, and next-word suggestions..."></textarea>
+  </div>
+
+  <div class="keyboard-wrapper" id="keyboard">
+    <!-- Predictive Suggestion Strip -->
+    <div class="suggestion-bar" id="suggestionBar">
+      <div class="suggestion-item primary" data-word="I">I</div>
+      <div class="divider"></div>
+      <div class="suggestion-item" data-word="The">The</div>
+      <div class="divider"></div>
+      <div class="suggestion-item" data-word="Hello">Hello</div>
+    </div>
+
+    <!-- Optional Emoji Picker Grid -->
+    <div class="emoji-grid" id="emojiGrid"></div>
+
+    <!-- Dynamic Key Rows -->
+    <div id="keyRows"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

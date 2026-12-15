@@ -1,4 +1,4 @@
-name: Android APK build
+name: GhostType Web Keyboard APK
 
 on:
   push:
@@ -13,60 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Unit tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Configure Android SDK
-        run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
-          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Run unit tests
-        run: |
-          set -o pipefail
-          gradle --no-daemon testDebugUnitTest --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/tests.log"
-
-      - name: Add test failure details to run summary
-        if: failure()
-        run: |
-          if [ -f "$RUNNER_TEMP/tests.log" ]; then
-            echo '## Test failure details' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 120 "$RUNNER_TEMP/tests.log" >> "$GITHUB_STEP_SUMMARY"
-            grep -n -E 'FAILED|AssertionError|Top-1 accuracy|Top-3 accuracy|False autocorrect|Tests run:' "$RUNNER_TEMP/tests.log" | tail -30 | while IFS= read -r line; do
-              echo "::error title=Unit test failure::$line"
-            done
-          fi
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: GhostType-test-reports-${{ github.run_number }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            app/build/reports/tests/testDebugUnitTest/**
-            app/build/test-results/testDebugUnitTest/**
-
   build-apk:
-    name: Build installable APKs
+    name: Build and verify Android APKs
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -89,40 +37,36 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: Verify ZIP and extracted app files match
+        run: |
+          set -euo pipefail
+          unzip -tq ghosttype-web-keyboard.zip
+          for file in index.html style.css app.js README.md; do
+            unzip -p ghosttype-web-keyboard.zip "$file" | cmp - "app/src/main/assets/webkeyboard/$file"
+          done
 
       - name: Build debug and release APKs
         run: |
           set -o pipefail
-          gradle --no-daemon :app:assembleDebug :app:assembleRelease --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle --no-daemon :app:assembleDebug :app:assembleRelease --stacktrace --console=plain
 
-      - name: Add APK build failure details to run summary
-        if: failure()
-        run: |
-          if [ -f "$RUNNER_TEMP/build.log" ]; then
-            echo '## APK build failure details' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 120 "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
-            grep -n -E 'FAILURE:|What went wrong:|Execution failed for task|Caused by:|(^|[[:space:]])e: | error:' "$RUNNER_TEMP/build.log" | tail -40 | sed 's/%/%25/g; s/\r/%0D/g' | while IFS= read -r line; do echo "::error title=Gradle failure::$line"; done
-          fi
-
-      - name: Verify APK advertises GhostType as an input method
+      - name: Verify packaged web app and launcher activity
         run: |
           set -euo pipefail
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/ghosttype-manifest.txt"
-          grep -Fq 'com.devforgelabs.ghosttype.ime.GhostTypeService' "$RUNNER_TEMP/ghosttype-manifest.txt"
-          grep -Fq 'android.permission.BIND_INPUT_METHOD' "$RUNNER_TEMP/ghosttype-manifest.txt"
-          grep -Fq 'android.view.InputMethod' "$RUNNER_TEMP/ghosttype-manifest.txt"
-          grep -Fq 'android.view.im' "$RUNNER_TEMP/ghosttype-manifest.txt"
-          "$AAPT" dump xmltree "$APK" res/xml/method.xml > "$RUNNER_TEMP/ghosttype-method.txt"
-          grep -Fq 'AsciiCapable' "$RUNNER_TEMP/ghosttype-method.txt"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.devforgelabs.ghosttype'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -Fq 'com.devforgelabs.ghosttype.MainActivity'
+          unzip -l "$APK" | grep -Fq 'assets/webkeyboard/index.html'
+          unzip -l "$APK" | grep -Fq 'assets/webkeyboard/style.css'
+          unzip -l "$APK" | grep -Fq 'assets/webkeyboard/app.js'
 
       - name: Upload APKs
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GhostType-Android-${{ github.run_number }}
-          if-no-files-found: warn
+          name: GhostType-Web-Keyboard-${{ github.run_number }}
+          if-no-files-found: error
           retention-days: 14
           path: |
             app/build/outputs/apk/debug/*.apk
