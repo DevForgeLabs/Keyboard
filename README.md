@@ -1,12 +1,20 @@
-# GhostType Web Keyboard for Android
+# GhostType Android Keyboard
 
-This project packages the web keyboard from [`ghosttype-web-keyboard.zip`](ghosttype-web-keyboard.zip) as an installable Android application. The ZIP is preserved at the repository root, and its four files are extracted unchanged into `app/src/main/assets/webkeyboard/` and opened locally by the Android WebView. The keyboard works offline; its custom key rows, suggestions, autocorrect, emoji drawer, click sound, copy, clear, and word-learning controls are implemented by the included web app.
+This Android app packages the web keyboard in [`ghosttype-web-keyboard.zip`](ghosttype-web-keyboard.zip) as a real Android **InputMethodService**. The archive is kept at the repository root, and its original HTML, CSS, JavaScript, and README are extracted unchanged under `app/src/main/assets/webkeyboard/`. The IME uses that keyboard UI with a small Android bridge so key presses, deletion, autocorrection, suggestions, and Enter go to the focused text field in other apps.
 
-## Get the APK
+## Install and enable
 
-Every push and manual workflow run builds Debug and Release APKs. In GitHub, open **Actions**, select the latest **GhostType Web Keyboard APK** run, and download the `GhostType-Web-Keyboard-<run number>` artifact. The Debug APK is the simplest build to install for testing.
+1. Install the Debug APK from the latest GitHub Actions artifact.
+2. Open GhostType and tap **Enable GhostType keyboard**.
+3. Enable GhostType in Android's input-method settings.
+4. Tap **Select GhostType keyboard** and choose it.
+5. Tap the test field in GhostType or any app to type with the keyboard.
 
-The workflow checks that the ZIP is valid, verifies the extracted files exactly match the archive, builds both APK variants, and confirms that the web assets and Android launcher activity are packaged.
+## Download APKs
+
+Every push and manual workflow run builds Debug and Release APKs. Open **Actions**, select the latest **GhostType Web Keyboard APK** workflow, and download the `GhostType-Web-Keyboard-<run number>` artifact. The Debug APK is easiest to install for testing.
+
+The workflow verifies the archive, checks that extracted files match the ZIP, builds both variants, and confirms the APK registers the IME and contains its web assets.
 
 ## Build locally
 

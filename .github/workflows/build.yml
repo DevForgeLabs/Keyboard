@@ -45,19 +45,28 @@ jobs:
           for file in index.html style.css app.js README.md; do
             unzip -p ghosttype-web-keyboard.zip "$file" | cmp - "app/src/main/assets/webkeyboard/$file"
           done
+          cmp app/src/main/assets/webkeyboard/style.css app/src/main/assets/ime/style.css
+          cmp app/src/main/assets/webkeyboard/app.js app/src/main/assets/ime/app.js
 
       - name: Build debug and release APKs
         run: |
           set -o pipefail
           gradle --no-daemon :app:assembleDebug :app:assembleRelease --stacktrace --console=plain
 
-      - name: Verify packaged web app and launcher activity
+      - name: Verify packaged system keyboard and web assets
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.devforgelabs.ghosttype'"
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -Fq 'com.devforgelabs.ghosttype.MainActivity'
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -Fq 'com.devforgelabs.ghosttype.MainActivity' "$RUNNER_TEMP/manifest.txt"
+          grep -Fq 'com.devforgelabs.ghosttype.ime.GhostTypeImeService' "$RUNNER_TEMP/manifest.txt"
+          grep -Fq 'android.permission.BIND_INPUT_METHOD' "$RUNNER_TEMP/manifest.txt"
+          grep -Fq 'android.view.InputMethod' "$RUNNER_TEMP/manifest.txt"
+          "$AAPT" dump xmltree "$APK" res/xml/method.xml | grep -Fq 'AsciiCapable'
+          unzip -l "$APK" | grep -Fq 'assets/ime/index.html'
+          unzip -l "$APK" | grep -Fq 'assets/ime/ime-adapter.js'
           unzip -l "$APK" | grep -Fq 'assets/webkeyboard/index.html'
           unzip -l "$APK" | grep -Fq 'assets/webkeyboard/style.css'
           unzip -l "$APK" | grep -Fq 'assets/webkeyboard/app.js'

@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">GhostType Web Keyboard</string>
+    <string name="app_name">GhostType</string>
+    <string name="ime_subtype_label">English (US)</string>
 </resources>
