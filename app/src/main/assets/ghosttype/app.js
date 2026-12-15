@@ -367,7 +367,7 @@ editor.addEventListener('click',()=>{activeTarget='editor';checkAutoCapitalize()
 editor.addEventListener('keyup',()=>{updateSuggestions();updateWordCount();});
 
 document.getElementById('settingsBtn').addEventListener('click',()=>openModal('settingsBackdrop'));
-document.getElementById('setupBtn').addEventListener('click',()=>{if(window.GhostTypeBridge?.openImeSettings)window.GhostTypeBridge.openImeSettings();else toast('Enable GhostType in Android keyboard settings');});
+document.getElementById('setupBtn').addEventListener('click',()=>{if(window.GhostTypeBridge?.setupKeyboard)window.GhostTypeBridge.setupKeyboard();else toast('Enable GhostType in Android keyboard settings');});
 document.getElementById('quickSetupBtn').addEventListener('click',()=>{if(window.GhostTypeBridge?.showImePicker)window.GhostTypeBridge.showImePicker();else toast('Use Android keyboard settings to select GhostType');});
 document.getElementById('quickSettingsBtn').addEventListener('click',()=>openModal('settingsBackdrop'));
 document.getElementById('privacyIndicator')?.addEventListener('click',()=>openModal('settingsBackdrop'));

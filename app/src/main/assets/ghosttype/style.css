@@ -15,19 +15,22 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 html, body { width: 100%; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
-body { height: 100dvh; display: flex; flex-direction: column; }
+body { height: 100vh; display: flex; flex-direction: column; }
+@supports (height: 100dvh) { body { height: 100dvh; } }
 button, select, input, textarea { font: inherit; }
 button { cursor: pointer; }
-.app-shell { height: 100dvh; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px max(8px, env(safe-area-inset-bottom)); background: #000; overflow: hidden; }
+.app-shell { height: 100vh; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px; background: #000; overflow: hidden; }
+@supports (height: 100dvh) { .app-shell { height: 100dvh; padding-bottom: max(8px, env(safe-area-inset-bottom)); } }
 
 .editor-container { flex: 1 1 auto; min-height: 112px; display: flex; flex-direction: column; gap: 8px; }
-.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 35px; color: var(--text-muted); }
+.toolbar { display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-height: 35px; color: var(--text-muted); }
+.toolbar-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; overflow: visible; }
 .brand-line { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .brand-mark { font-size: 19px; filter: grayscale(1) brightness(0) invert(1); }
 .brand-line small { display: block; color: #bcbcc0; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
 .word-count { margin-left: 4px; color: #85858b; font-size: 10px; font-weight: 500; }
 .word-count strong { color: #efefef; }
-.toolbar-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.toolbar-actions { display: flex; justify-content: flex-start; align-items: center; gap: 4px; flex-wrap: wrap; overflow: visible; }
 .toolbar-actions::-webkit-scrollbar { display: none; }
 .tool-btn, .mini-tool, .pad-control { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 8px; background: #18181b; color: #eee; padding: 6px 8px; font-size: 11px; line-height: 1; }
 .tool-btn:active, .mini-tool:active, .pad-control:active { background: var(--accent); color: #000; }
@@ -40,8 +43,8 @@ button { cursor: pointer; }
 .suggestion-item.primary { color: var(--accent); font-weight: 700; background: rgba(246,108,95,.13); }
 .suggestion-item:active { background: var(--accent); color: #111; }
 .divider { width: 1px; height: 16px; background: var(--border); }
-.quick-tools { position: absolute; right: 9px; top: 9px; z-index: 5; display: flex; align-items: center; gap: 4px; }
-.privacy-chip { color: #9b9b9f; font-size: 7px; letter-spacing: .7px; font-weight: 800; }
+.quick-tools { position: relative; display: flex; align-items: center; gap: 5px; min-height: 28px; margin: 2px 1px 3px; }
+.privacy-chip { margin-right: auto; color: #9b9b9f; font-size: 8px; letter-spacing: .7px; font-weight: 800; }
 .mini-tool { padding: 5px 7px; font-size: 12px; }
 .keyboard-deck { position: relative; }
 .key-row { display: flex; justify-content: center; gap: 5px; width: 100%; margin-top: 5px; position: relative; z-index: 1; }
@@ -54,10 +57,6 @@ button { cursor: pointer; }
 .key.space { flex: 4.5 1 0; color: #333; font-size: 10px; letter-spacing: .5px; }
 .key.enter { flex: 1.7 1 0; background: var(--accent); color: #101010; font-size: 18px; }
 .key-popup { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 20; pointer-events: none; border: 1px solid var(--accent); border-radius: 9px; padding: 5px 12px; background: #222; color: #fff; font-size: 22px; box-shadow: 0 6px 18px #000b; }
-.ghost-sticker { position: absolute; z-index: 3; pointer-events: none; filter: grayscale(1) brightness(0) invert(1); line-height: 1; text-shadow: 0 3px 3px #000; }
-.ghost-sticker-small { top: 20px; left: 15%; font-size: 42px; transform: rotate(-13deg); opacity: .77; }
-.ghost-sticker-large { right: 17%; bottom: 14px; font-size: 54px; transform: rotate(11deg); opacity: .88; }
-
 .emoji-grid { display: none; grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 132px; overflow-y: auto; margin: 4px 0; padding: 5px; border-radius: 10px; background: #171719; }
 .emoji-grid.open { display: grid; }
 .emoji-grid.floating { position: fixed; left: 7%; right: 7%; bottom: 205px; z-index: 30; max-height: 34vh; border: 1px solid #555; box-shadow: 0 10px 30px #000; }
@@ -75,7 +74,8 @@ button { cursor: pointer; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(0,0,0,.78); }
 .modal-backdrop[hidden] { display: none; }
-.settings-panel, .translation-panel { width: min(100%, 460px); max-height: min(88dvh, 680px); overflow-y: auto; border: 1px solid #36363a; border-radius: 15px; padding: 14px; background: #101012; box-shadow: 0 15px 40px #000; }
+.settings-panel, .translation-panel { width: min(100%, 460px); max-height: min(88vh, 680px); overflow-y: auto; border: 1px solid #36363a; border-radius: 15px; padding: 14px; background: #101012; box-shadow: 0 15px 40px #000; }
+@supports (height: 100dvh) { .settings-panel, .translation-panel { max-height: min(88dvh, 680px); } }
 .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .panel-header h2 { color: white; font-size: 16px; }
 .close-btn { border: 0; background: transparent; color: #ddd; font-size: 28px; line-height: 1; }
@@ -106,8 +106,6 @@ button { cursor: pointer; }
 .ime-mode .editor-container { display: none !important; }
 .ime-mode .keyboard-wrapper { flex: 0 0 auto; }
 .ime-mode .mousepad-panel { flex-basis: 78px; }
-.ime-mode .ghost-sticker-small { font-size: 32px; }
-.ime-mode .ghost-sticker-large { font-size: 42px; }
 .ime-mode .emoji-grid.floating { bottom: 165px; }
 
 @media (max-height: 650px) {

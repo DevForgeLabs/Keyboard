@@ -99,8 +99,13 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun openImeSettings() {
-            runOnUiThread { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        fun setupKeyboard() {
+            runOnUiThread {
+                val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                if (manager.enabledInputMethodList.none { it.packageName == packageName }) {
+                    startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } else manager.showInputMethodPicker()
+            }
         }
 
         @JavascriptInterface
