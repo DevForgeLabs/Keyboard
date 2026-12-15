@@ -1,14 +1,25 @@
 # GhostType Android Keyboard
 
-The app now follows the usage described in [`ghosttype-web-keyboard.zip`](ghosttype-web-keyboard.zip): launching GhostType opens its complete web keyboard screen with the editor, toolbar, suggestions, multi-layer keys, emoji drawer, and sound control. The ZIP is preserved at the repository root, and its original HTML, CSS, JavaScript, and README are extracted unchanged into `app/src/main/assets/webkeyboard/`. The Android WebView only provides the local app shell and native clipboard support for the existing Copy button.
+GhostType is an Android input method backed by a locally bundled WebView keyboard. The launcher and the real system keyboard use the same expanded UI in `app/src/main/assets/ghosttype/`; the original web keyboard ZIP and its extracted source remain preserved in the repository as requested.
 
-The APK also registers GhostType as an Android input method. That compact keyboard-only surface forwards key presses, backspace, autocorrection, suggestions, and Enter to the focused field in other apps. Enable and select GhostType from Android's input-method settings if you want to use it outside the standalone app.
+## Features
+
+- Dark letter and multi-layer symbol layouts, emoji drawer, suggestions, autocorrection, capitalization, and double-space punctuation.
+- A lower cursor pad with word/character movement, delete-word control, and the custom 愛 symbol.
+- Emoji sizing and floating drawer, one-handed layout, keyboard brightness, click sounds, and mousepad sensitivity controls.
+- Offline English, हिन्दी, and Hinglish dictionary/phrase helper. Unrecognized words are preserved as typed; there is no network translation fallback.
+- Optional Android on-device speech recognition. It requires microphone permission and a supported device/on-device speech model; GhostType does not fall back to remote recognition.
+- Session-only learned words and no local persistence of typed text or preferences.
+
+The standalone screen is useful for trying the layout and translation. To type in other apps, tap **Use keyboard** in GhostType and enable the input method in Android settings; then select GhostType from the keyboard picker. You can open the settings modal's microphone control to grant permission before trying voice input. On supported Android 12+ devices with an installed offline recognition model, voice uses Android's on-device recognizer.
+
+The original `ghosttype-web-keyboard.zip` and extracted `app/src/main/assets/webkeyboard/` are retained. The older `ime/` asset folder is also retained for compatibility with the repository's asset-integrity checks; the system input method now loads the expanded `ghosttype/` UI.
 
 ## Download APKs
 
 Every push and manual workflow run builds Debug and Release APKs. Open **Actions**, select the latest **GhostType Web Keyboard APK** workflow, and download the `GhostType-Web-Keyboard-<run number>` artifact. The Debug APK is easiest to install for testing.
 
-The workflow verifies the archive and extracted files, builds both variants, and confirms that the launcher app, Android IME service, and web assets are packaged.
+The workflow checks the preserved ZIP and extracted files, builds both variants, and confirms that the launcher app, Android IME service, and keyboard assets are packaged.
 
 ## Build locally
 

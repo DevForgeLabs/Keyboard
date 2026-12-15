@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <title>GhostType Private Keyboard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <section class="editor-container" id="editorPanel">
+      <header class="toolbar">
+        <div class="brand-line">
+          <span class="brand-mark" aria-hidden="true">👻</span>
+          <span>GhostType <small>PRIVATE · OFFLINE</small></span>
+          <span class="word-count"><strong id="wordCount">0</strong> words</span>
+        </div>
+        <div class="toolbar-actions" aria-label="Keyboard tools">
+          <button class="tool-btn" id="voiceBtn" title="On-device voice typing" aria-label="Voice typing">🎙</button>
+          <button class="tool-btn" id="translateBtn" title="English, Hindi, Hinglish translation" aria-label="Translate">文A</button>
+          <button class="tool-btn" id="settingsBtn" title="Keyboard settings" aria-label="Settings">⚙</button>
+          <button class="tool-btn" id="setupBtn" title="Enable or select GhostType">Use keyboard</button>
+          <button class="tool-btn" id="soundBtn" title="Toggle key click sound">Sound: ON</button>
+          <button class="tool-btn" id="learnBtn" title="Learn words for this session only">Learn</button>
+          <button class="tool-btn" id="copyBtn">Copy</button>
+          <button class="tool-btn" id="clearBtn">Clear</button>
+        </div>
+      </header>
+      <textarea id="editor" inputmode="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Tap the keys below to type privately…"></textarea>
+    </section>
+
+    <section class="keyboard-wrapper" id="keyboard" aria-label="GhostType keyboard">
+      <div class="suggestion-bar" id="suggestionBar" aria-label="Suggestions"></div>
+      <div class="quick-tools" id="quickTools" aria-label="Keyboard shortcuts">
+        <span class="privacy-chip">PRIVATE · OFFLINE</span>
+        <button class="mini-tool" id="quickVoiceBtn" aria-label="Voice typing">🎙</button>
+        <button class="mini-tool" id="quickTranslateBtn" aria-label="Translate">文A</button>
+        <button class="mini-tool" id="quickSettingsBtn" aria-label="Settings">⚙</button>
+        <button class="mini-tool" id="quickSetupBtn" aria-label="Select keyboard">⌨</button>
+      </div>
+      <div class="emoji-grid" id="emojiGrid" aria-label="Emoji picker"></div>
+      <div class="keyboard-deck">
+        <div id="keyRows"></div>
+        <span class="ghost-sticker ghost-sticker-small" aria-hidden="true">👻</span>
+        <span class="ghost-sticker ghost-sticker-large" aria-hidden="true">👾</span>
+      </div>
+    </section>
+
+    <section class="mousepad-panel" id="mousepad" aria-label="Cursor mousepad">
+      <span class="pad-label" id="padLabel">VR MOUSEPAD · WORD MODE</span>
+      <button id="loveSymbol" class="love-symbol" aria-label="Insert Japanese love symbol, 愛">愛</button>
+      <span class="pad-hint" id="padHint">DRAG TO MOVE CURSOR · TAP 愛 TO TYPE</span>
+      <div class="pad-controls">
+        <button id="padModeBtn" class="pad-control" type="button">WORD</button>
+        <button id="deleteWordBtn" class="pad-control" type="button">DELETE WORD</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="settingsBackdrop" hidden>
+    <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="panel-header"><h2 id="settingsTitle">Keyboard settings</h2><button class="close-btn" data-close="settingsBackdrop" aria-label="Close">×</button></header>
+      <p class="privacy-note"><strong>Private by design.</strong> Typing stays on this device. No text history, analytics, account, or network access. Learned words last for this session only.</p>
+      <label class="setting-row"><span>Emoji size <small id="emojiSizeValue">24 px</small></span><input id="emojiSize" type="range" min="18" max="40" value="24" /></label>
+      <label class="setting-row toggle-row"><span>Floating emoji drawer</span><input id="emojiFloat" type="checkbox" /></label>
+      <label class="setting-row"><span>One-hand layout</span><select id="oneHand"><option value="off">Off</option><option value="left">Left</option><option value="right">Right</option></select></label>
+      <label class="setting-row"><span>Keyboard brightness <small id="brightnessValue">100%</small></span><input id="brightness" type="range" min="55" max="115" value="100" /></label>
+      <label class="setting-row"><span>Mousepad sensitivity <small id="sensitivityValue">1.0×</small></span><input id="sensitivity" type="range" min="50" max="250" value="100" /></label>
+      <label class="setting-row"><span>Cursor movement</span><select id="cursorMode"><option value="word">Word</option><option value="character">Character</option></select></label>
+      <div class="setting-section-title">Voice typing</div>
+      <p class="privacy-note">Uses Android on-device speech recognition only. Voice typing is unavailable if this device has no offline speech model.</p>
+      <button id="micPermissionBtn" class="wide-action" type="button">Allow microphone for on-device voice</button>
+      <div class="setting-section-title">Translation</div>
+      <p class="privacy-note">Offline helper supports English ↔ हिन्दी ↔ Hinglish only. Unknown words are kept unchanged; nothing is sent online.</p>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="translationBackdrop" hidden>
+    <section class="translation-panel" role="dialog" aria-modal="true" aria-labelledby="translationTitle">
+      <header class="panel-header"><h2 id="translationTitle">Offline translation</h2><button class="close-btn" data-close="translationBackdrop" aria-label="Close">×</button></header>
+      <div class="language-row">
+        <select id="sourceLanguage" aria-label="Translate from"><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option></select>
+        <button id="swapLanguages" class="swap-btn" aria-label="Swap languages">⇄</button>
+        <select id="targetLanguage" aria-label="Translate to"><option value="hi">हिन्दी</option><option value="en">English</option><option value="hinglish">Hinglish</option></select>
+      </div>
+      <textarea id="translationInput" inputmode="none" autocomplete="off" spellcheck="false" placeholder="Type text to translate privately…"></textarea>
+      <button id="translateNow" class="wide-action" type="button">Translate offline</button>
+      <div class="translation-output" id="translationOutput" aria-live="polite">Translation appears here.</div>
+      <div class="translation-actions"><button id="insertTranslation" class="wide-action" type="button">Insert into text</button><button id="clearTranslation" class="subtle-action" type="button">Clear</button></div>
+      <p class="privacy-note" id="translationStatus">Local dictionary · English, Hindi, Hinglish only</p>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+  <script src="ime-adapter.js"></script>
+</body>
+</html>
