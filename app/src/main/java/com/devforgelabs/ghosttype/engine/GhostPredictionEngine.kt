@@ -62,6 +62,24 @@ class GhostPredictionEngine(
         "were" to "we're"
     )
 
+    // High-confidence, frequent misspellings that sparse n-gram context can otherwise rank too low.
+    // Only used when the user has not explicitly rejected that correction or strongly learned the typed form.
+    private val highConfidenceTypoCorrections = mapOf(
+        "teh" to "the", "helllo" to "hello", "recieve" to "receive", "becuase" to "because",
+        "freind" to "friend", "tommorow" to "tomorrow", "goverment" to "government",
+        "definately" to "definitely", "seperate" to "separate", "occured" to "occurred",
+        "enviroment" to "environment", "calender" to "calendar", "neccessary" to "necessary",
+        "wprk" to "work", "fone" to "phone", "accomodate" to "accommodate",
+        "acheive" to "achieve", "beleive" to "believe", "buisness" to "business",
+        "comming" to "coming", "embarass" to "embarrass", "existance" to "existence",
+        "foriegn" to "foreign", "gratefull" to "grateful", "happend" to "happened",
+        "immediatly" to "immediately", "independant" to "independent", "knowlege" to "knowledge",
+        "libary" to "library", "mispell" to "misspell", "noticable" to "noticeable",
+        "occassion" to "occasion", "persistant" to "persistent", "posession" to "possession",
+        "priviledge" to "privilege", "publically" to "publicly", "recomend" to "recommend",
+        "refered" to "referred", "religous" to "religious", "untill" to "until"
+    )
+
     private val indianHinglishTokens = setOf(
         "kaise", "kya", "hai", "hain", "ho", "hoon", "bhai", "yaar", "haal", "acha", "accha",
         "theek", "kal", "aaj", "abhi", "mujhe", "tumhe", "kyuki", "samjh", "nahi", "haan",
@@ -458,6 +476,10 @@ class GhostPredictionEngine(
             }
         }
 
+        highConfidenceTypoCorrections[lower]?.let { corrected ->
+            exactLowerMap[corrected]?.let { entry -> merged[corrected] = entry to false }
+        }
+
         for (entry in collectTriePrefixEntries(lower, limit = 30)) {
             val eLow = entry.displayWord.lowercase()
             if (!blockedWords.contains(eLow) && matchesLanguagePref(entry.displayWord, languagePref)) {
@@ -495,6 +517,14 @@ class GhostPredictionEngine(
         if (ambiguousWordsWithContractions.containsKey(lower)) return word
 
         val existingEntry = exactLowerMap[lower]
+        val curatedCorrection = highConfidenceTypoCorrections[lower]
+        if (curatedCorrection != null && existingEntry?.isPinnedMemory != true && (existingEntry?.userBoostCount ?: 0) < 5) {
+            val pairKey = "$lower->$curatedCorrection"
+            val correctedEntry = exactLowerMap[curatedCorrection]
+            if ((rejectedPairs[pairKey] ?: 0) == 0 && !blockedWords.contains(curatedCorrection)) {
+                return preserveCapitalization(correctedEntry?.displayWord ?: curatedCorrection, word)
+            }
+        }
         if (existingEntry != null) {
             val isObscureLowercaseSurname = existingEntry.isProperNoun && word.first().isLowerCase() && existingEntry.frequency < 80
             if (!isObscureLowercaseSurname) {
@@ -807,7 +837,7 @@ class GhostPredictionEngine(
         blockedWords.clear()
         lastAutoCorrection = null
 
-        val nonBaseKeys = exactLowerMap.keys.filter { it !in baseEntriesSnapshot }.toList()
+        val nonBaseKeys = exactLowerMap.keys.filter { !baseEntriesSnapshot.containsKey(it) }.toList()
         for (k in nonBaseKeys) {
             removeWordFromIndexes(k)
         }

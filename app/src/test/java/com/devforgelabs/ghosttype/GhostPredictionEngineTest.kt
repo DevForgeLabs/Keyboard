@@ -42,6 +42,16 @@ class GhostPredictionEngineTest {
     }
 
     @Test
+    fun highConfidenceTypos_areCorrectedAndAnExplicitRejectionIsRespected() {
+        assertEquals("the", engine.autoCorrectWord("teh", emptyList(), AutocorrectAggressiveness.CONSERVATIVE))
+        assertEquals("tomorrow", engine.autoCorrectWord("tommorow", emptyList(), AutocorrectAggressiveness.CONSERVATIVE))
+        assertEquals("phone", engine.autoCorrectWord("fone", emptyList(), AutocorrectAggressiveness.CONSERVATIVE))
+
+        engine.recordCorrectionRejected("teh", "the", isIncognito = false, isSensitiveField = false)
+        assertEquals("teh", engine.autoCorrectWord("teh", emptyList(), AutocorrectAggressiveness.CONSERVATIVE))
+    }
+
+    @Test
     fun sentenceEndingNgramLearning_learnsExactTransitionsWithoutFalseSentenceStart() {
         // Simulate typing: "I like pizza."
         engine.recordCommittedWord(emptyList(), "I", startsNewSentence = true, endsCurrentSentence = false, isIncognito = false, isSensitiveField = false)

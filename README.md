@@ -28,11 +28,12 @@ AMOLED Monochrome Native Android Keyboard (`InputMethodService`) built with Kotl
 - **Total Statistical N-Gram Rows:** `16,763` (`88,029` bytes GZIP)
 
 ## Building & Testing
-### Via GitHub Actions (Termux / Mobile Workflow)
-Push this repository to GitHub (`main` branch). `.github/workflows/build.yml` runs `./gradlew testDebugUnitTest --info`, archives JUnit reports, builds Debug and Release APKs, and attaches `app-debug.apk` to GitHub Releases.
+### Via GitHub Actions
+The `.github/workflows/build.yml` workflow runs on pushes to any branch, pull requests, or when started manually from the **Actions** tab. It runs tests and APK assembly as independent jobs, so a test failure does not prevent APK generation. Download the `GhostType-Android-<run number>` artifact from the workflow run for the Debug and Release APKs; the Debug APK is the easiest version to install for testing. Test reports are uploaded separately as `GhostType-test-reports-<run number>`.
 
 ### Via Android Studio / Gradle CLI
+Open this project in Android Studio and allow Gradle sync to complete, or run the tasks below with Gradle 8.11.1 and Android SDK 35 installed:
 ```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug assembleRelease
+gradle testDebugUnitTest
+gradle assembleDebug assembleRelease
 ```

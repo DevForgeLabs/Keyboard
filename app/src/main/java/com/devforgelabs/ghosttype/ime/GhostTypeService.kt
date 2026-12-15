@@ -2,26 +2,26 @@ package com.devforgelabs.ghosttype.ime
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.AbstractComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.*
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.devforgelabs.ghosttype.engine.*
 import com.devforgelabs.ghosttype.storage.ClipEntity
 import com.devforgelabs.ghosttype.storage.GhostTypeDatabase
@@ -29,22 +29,21 @@ import com.devforgelabs.ghosttype.storage.LegacyV6DatabaseMigrator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-class GhostTypeService : InputMethodService(),
-    LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner, SensorEventListener {
+class GhostTypeService : InputMethodService(), SensorEventListener {
 
-    private val lifecycleDispatcher = ServiceLifecycleDispatcher(this)
-    override val lifecycle: Lifecycle get() = lifecycleDispatcher.lifecycle
-    override val viewModelStore = ViewModelStore()
-    private val savedStateController = SavedStateRegistryController.create(this)
-    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    private var keyboardView: GhostTypeNativeKeyboardView? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var database: GhostTypeDatabase
     lateinit var predictionEngine: GhostPredictionEngine
     private lateinit var clipboardManager: ClipboardManager
+    private var speechRecognizer: SpeechRecognizer? = null
+    var voiceStatus by mutableStateOf<String?>(null)
+        private set
     private var sensorManager: SensorManager? = null
     private var lightSensor: Sensor? = null
 
@@ -82,20 +81,23 @@ class GhostTypeService : InputMethodService(),
     }
 
     override fun onCreate() {
-        lifecycleDispatcher.onServicePreSuperOnCreate()
         super.onCreate()
-        savedStateController.performRestore(null)
         database = GhostTypeDatabase.get(this)
         predictionEngine = GhostPredictionEngine(database.lexiconDao())
         serviceScope.launch {
-            assets.open("lang_en_in/lexicon.tsv.gz").use { lexStream ->
-                assets.open("lang_en_in/ngrams.tsv.gz").use { ngStream ->
-                    predictionEngine.loadLanguagePackFromStreams(lexStream, ngStream, isGzipped = true)
+            try {
+                assets.open("lang_en_in/lexicon.tsv.gz").use { lexStream ->
+                    assets.open("lang_en_in/ngrams.tsv.gz").use { ngStream ->
+                        predictionEngine.loadLanguagePackFromStreams(lexStream, ngStream, isGzipped = true)
+                    }
                 }
+                // Migrate legacy ghosttype_v6.db into ghosttype_v7.db before loading user learning
+                LegacyV6DatabaseMigrator.importFromContextIfNeeded(this@GhostTypeService, database)
+                predictionEngine.loadPersistedUserLearning()
+            } catch (e: Exception) {
+                // Dictionary/migration failures must not crash the IME; plain key input remains available.
+                Log.e("GhostTypeIME", "Language data startup failed", e)
             }
-            // Migrate legacy ghosttype_v6.db into ghosttype_v7.db before loading user learning
-            LegacyV6DatabaseMigrator.importFromContextIfNeeded(this@GhostTypeService, database)
-            predictionEngine.loadPersistedUserLearning()
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboardManager.addPrimaryClipChangedListener(clipListener)
@@ -113,6 +115,7 @@ class GhostTypeService : InputMethodService(),
         isCodeOrAddressField = profile.isCodeOrUrlOrEmail
         isNoSuggestionsEditor = profile.isNoSuggestionsRequested
         lightSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        keyboardView?.refreshEditorState()
     }
 
     override fun onUpdateSelection(
@@ -128,6 +131,10 @@ class GhostTypeService : InputMethodService(),
 
     override fun onFinishInputView(finishingInput: Boolean) {
         finishComposing()
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        setVoiceStatus(null)
         super.onFinishInputView(finishingInput)
         sensorManager?.unregisterListener(this)
     }
@@ -141,27 +148,22 @@ class GhostTypeService : InputMethodService(),
             lux < 300f -> 0.92f
             else -> 1.0f
         }
+        keyboardView?.refreshFromService()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    override fun onCreateInputView(): View {
-        val composeView = object : AbstractComposeView(this) {
-            init {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(lifecycle))
-            }
+    // The service renders the input surface with platform Views for consistent OEM measurement.
+    override fun onEvaluateInputViewShown(): Boolean = true
 
-            @Composable
-            override fun Content() {
-                GhostTypeKeyboardUI(service = this@GhostTypeService)
-            }
+    override fun onCreateInputView(): View {
+        return GhostTypeNativeKeyboardView(this, this).also { view ->
+            keyboardView = view
+            view.layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (300 * resources.displayMetrics.density + 0.5f).toInt()
+            )
         }
-        window?.window?.decorView?.let { decor ->
-            decor.setViewTreeLifecycleOwner(this)
-            decor.setViewTreeViewModelStoreOwner(this)
-            decor.setViewTreeSavedStateRegistryOwner(this)
-        }
-        return composeView
     }
 
     /**
@@ -415,6 +417,77 @@ class GhostTypeService : InputMethodService(),
         sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
 
+    fun setVoiceStatus(message: String?) {
+        voiceStatus = message
+        keyboardView?.showVoiceStatus(message)
+    }
+
+    fun startVoiceTyping() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            setVoiceStatus("Allow microphone access in GhostType settings first")
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            setVoiceStatus("No speech recognition service is installed")
+            return
+        }
+        speechRecognizer?.destroy()
+        speechRecognizer = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+        } catch (e: Exception) {
+            Log.e("GhostTypeIME", "Speech recognizer unavailable", e)
+            setVoiceStatus("Speech recognition unavailable")
+            return
+        }
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = setVoiceStatus("Listening…")
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = setVoiceStatus("Processing speech…")
+            override fun onError(error: Int) {
+                Log.w("GhostTypeIME", "Speech recognition error $error")
+                setVoiceStatus("Voice input failed ($error). Tap Voice to retry")
+                speechRecognizer?.destroy()
+                speechRecognizer = null
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (text.isNotBlank()) {
+                    finishComposing()
+                    currentInputConnection?.commitText("$text ", 1)
+                    composingBuffer.clear()
+                    setVoiceStatus("Inserted speech")
+                    keyboardView?.refreshEditorState()
+                } else setVoiceStatus("No speech recognized. Tap Voice to retry")
+                speechRecognizer?.destroy()
+                speechRecognizer = null
+            }
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type")
+        }
+        try {
+            setVoiceStatus("Starting voice input…")
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            Log.e("GhostTypeIME", "Could not start speech recognition", e)
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            setVoiceStatus("Could not start voice input")
+        }
+    }
+
     fun triggerHaptic() {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -451,8 +524,11 @@ class GhostTypeService : InputMethodService(),
     override fun onDestroy() {
         clipboardManager.removePrimaryClipChangedListener(clipListener)
         sensorManager?.unregisterListener(this)
-        lifecycleDispatcher.onServicePreSuperOnDestroy()
-        viewModelStore.clear()
+        keyboardView?.dispose()
+        keyboardView = null
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 }

@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("androidx.room")
 }
 
 android {
@@ -52,8 +53,9 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+room {
+    // The Room Gradle plugin isolates schema exports per variant, preventing debug/release KSP races.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
