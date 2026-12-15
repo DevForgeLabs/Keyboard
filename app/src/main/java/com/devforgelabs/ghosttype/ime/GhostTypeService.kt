@@ -150,7 +150,12 @@ class GhostTypeService : InputMethodService(),
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    // Keep the software keyboard available on OEMs that suppress IME views based on device heuristics.
+    override fun onEvaluateInputViewShown(): Boolean = true
+
     override fun onCreateInputView(): View {
+        // Start the Compose lifecycle when the view is created as well as when Android starts input.
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         val composeView = ComposeView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
