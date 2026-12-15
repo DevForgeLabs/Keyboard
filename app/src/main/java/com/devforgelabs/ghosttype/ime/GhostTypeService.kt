@@ -134,7 +134,7 @@ class GhostTypeService : InputMethodService(), SensorEventListener {
         speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
-        setVoiceStatus(null)
+        publishVoiceStatus(null)
         super.onFinishInputView(finishingInput)
         sensorManager?.unregisterListener(this)
     }
@@ -417,18 +417,18 @@ class GhostTypeService : InputMethodService(), SensorEventListener {
         sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
 
-    fun setVoiceStatus(message: String?) {
+    fun publishVoiceStatus(message: String?) {
         voiceStatus = message
         keyboardView?.showVoiceStatus(message)
     }
 
     fun startVoiceTyping() {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            setVoiceStatus("Allow microphone access in GhostType settings first")
+            publishVoiceStatus("Allow microphone access in GhostType settings first")
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            setVoiceStatus("No speech recognition service is installed")
+            publishVoiceStatus("No speech recognition service is installed")
             return
         }
         speechRecognizer?.destroy()
@@ -440,18 +440,18 @@ class GhostTypeService : InputMethodService(), SensorEventListener {
             }
         } catch (e: Exception) {
             Log.e("GhostTypeIME", "Speech recognizer unavailable", e)
-            setVoiceStatus("Speech recognition unavailable")
+            publishVoiceStatus("Speech recognition unavailable")
             return
         }
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = setVoiceStatus("Listening…")
+            override fun onReadyForSpeech(params: Bundle?) = publishVoiceStatus("Listening…")
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = setVoiceStatus("Processing speech…")
+            override fun onEndOfSpeech() = publishVoiceStatus("Processing speech…")
             override fun onError(error: Int) {
                 Log.w("GhostTypeIME", "Speech recognition error $error")
-                setVoiceStatus("Voice input failed ($error). Tap Voice to retry")
+                publishVoiceStatus("Voice input failed ($error). Tap Voice to retry")
                 speechRecognizer?.destroy()
                 speechRecognizer = null
             }
@@ -461,9 +461,9 @@ class GhostTypeService : InputMethodService(), SensorEventListener {
                     finishComposing()
                     currentInputConnection?.commitText("$text ", 1)
                     composingBuffer.clear()
-                    setVoiceStatus("Inserted speech")
+                    publishVoiceStatus("Inserted speech")
                     keyboardView?.refreshEditorState()
-                } else setVoiceStatus("No speech recognized. Tap Voice to retry")
+                } else publishVoiceStatus("No speech recognized. Tap Voice to retry")
                 speechRecognizer?.destroy()
                 speechRecognizer = null
             }
@@ -478,13 +478,13 @@ class GhostTypeService : InputMethodService(), SensorEventListener {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to type")
         }
         try {
-            setVoiceStatus("Starting voice input…")
+            publishVoiceStatus("Starting voice input…")
             speechRecognizer?.startListening(intent)
         } catch (e: Exception) {
             Log.e("GhostTypeIME", "Could not start speech recognition", e)
             speechRecognizer?.destroy()
             speechRecognizer = null
-            setVoiceStatus("Could not start voice input")
+            publishVoiceStatus("Could not start voice input")
         }
     }
 

@@ -94,7 +94,7 @@ class GhostTypeNativeKeyboardView(
     fun showVoiceStatus(message: String?) {
         renderPanel()
         if (message != null) postDelayed({
-            if (service.voiceStatus == message) service.setVoiceStatus(null)
+            if (service.voiceStatus == message) service.publishVoiceStatus(null)
         }, 4500L)
     }
 
