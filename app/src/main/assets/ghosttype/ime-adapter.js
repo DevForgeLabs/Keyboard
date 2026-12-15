@@ -1,5 +1,7 @@
 (function () {
-  if (!window.GhostTypeBridge) return;
+  // MainActivity also exposes this bridge for clipboard and voice, but it is not an IME.
+  // Only enter the compact input-method layout when the native input connection exists.
+  if (!window.GhostTypeBridge || typeof window.GhostTypeBridge.commitText !== 'function') return;
 
   document.body.classList.add('ime-mode');
   window.GhostTypeIme = {
