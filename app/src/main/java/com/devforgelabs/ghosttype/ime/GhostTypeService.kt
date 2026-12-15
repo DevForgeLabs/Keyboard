@@ -11,37 +11,25 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.*
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.devforgelabs.ghosttype.engine.*
 import com.devforgelabs.ghosttype.storage.ClipEntity
 import com.devforgelabs.ghosttype.storage.GhostTypeDatabase
 import com.devforgelabs.ghosttype.storage.LegacyV6DatabaseMigrator
-import com.devforgelabs.ghosttype.ui.GhostTypeKeyboardUI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-class GhostTypeService : InputMethodService(),
-    LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner, SensorEventListener {
+class GhostTypeService : InputMethodService(), SensorEventListener {
 
-    private val lifecycleRegistry = LifecycleRegistry(this)
-    override val lifecycle: Lifecycle get() = lifecycleRegistry
-    override val viewModelStore = ViewModelStore()
-    private val savedStateController = SavedStateRegistryController.create(this)
-    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    private var keyboardView: GhostTypeNativeKeyboardView? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var database: GhostTypeDatabase
@@ -85,20 +73,22 @@ class GhostTypeService : InputMethodService(),
 
     override fun onCreate() {
         super.onCreate()
-        savedStateController.performAttach()
-        savedStateController.performRestore(null)
-        lifecycleRegistry.currentState = Lifecycle.State.CREATED
         database = GhostTypeDatabase.get(this)
         predictionEngine = GhostPredictionEngine(database.lexiconDao())
         serviceScope.launch {
-            assets.open("lang_en_in/lexicon.tsv.gz").use { lexStream ->
-                assets.open("lang_en_in/ngrams.tsv.gz").use { ngStream ->
-                    predictionEngine.loadLanguagePackFromStreams(lexStream, ngStream, isGzipped = true)
+            try {
+                assets.open("lang_en_in/lexicon.tsv.gz").use { lexStream ->
+                    assets.open("lang_en_in/ngrams.tsv.gz").use { ngStream ->
+                        predictionEngine.loadLanguagePackFromStreams(lexStream, ngStream, isGzipped = true)
+                    }
                 }
+                // Migrate legacy ghosttype_v6.db into ghosttype_v7.db before loading user learning
+                LegacyV6DatabaseMigrator.importFromContextIfNeeded(this@GhostTypeService, database)
+                predictionEngine.loadPersistedUserLearning()
+            } catch (e: Exception) {
+                // Dictionary/migration failures must not crash the IME; plain key input remains available.
+                Log.e("GhostTypeIME", "Language data startup failed", e)
             }
-            // Migrate legacy ghosttype_v6.db into ghosttype_v7.db before loading user learning
-            LegacyV6DatabaseMigrator.importFromContextIfNeeded(this@GhostTypeService, database)
-            predictionEngine.loadPersistedUserLearning()
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboardManager.addPrimaryClipChangedListener(clipListener)
@@ -109,7 +99,6 @@ class GhostTypeService : InputMethodService(),
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         composingBuffer.clear()
         predictionEngine.lastAutoCorrection = null
         val profile = EditorContextAnalyzer.analyze(info)
@@ -117,6 +106,7 @@ class GhostTypeService : InputMethodService(),
         isCodeOrAddressField = profile.isCodeOrUrlOrEmail
         isNoSuggestionsEditor = profile.isNoSuggestionsRequested
         lightSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        keyboardView?.refreshEditorState()
     }
 
     override fun onUpdateSelection(
@@ -134,7 +124,6 @@ class GhostTypeService : InputMethodService(),
         finishComposing()
         super.onFinishInputView(finishingInput)
         sensorManager?.unregisterListener(this)
-        lifecycleRegistry.currentState = Lifecycle.State.CREATED
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -146,31 +135,22 @@ class GhostTypeService : InputMethodService(),
             lux < 300f -> 0.92f
             else -> 1.0f
         }
+        keyboardView?.refreshFromService()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    // Keep the software keyboard available on OEMs that suppress IME views based on device heuristics.
+    // The service renders the input surface with platform Views for consistent OEM measurement.
     override fun onEvaluateInputViewShown(): Boolean = true
 
     override fun onCreateInputView(): View {
-        // Start the Compose lifecycle when the view is created as well as when Android starts input.
-        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-        val composeView = ComposeView(this).apply {
-            // IME hosts on some OEM builds measure wrap-content Compose roots as zero height.
-            // Give the keyboard a real viewport so Compose can measure and draw its rows.
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+        return GhostTypeNativeKeyboardView(this, this).also { view ->
+            keyboardView = view
+            view.layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 (300 * resources.displayMetrics.density + 0.5f).toInt()
             )
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(lifecycle))
         }
-        // Attach ownership directly to the IME root view so Compose works across OEM window trees.
-        composeView.setViewTreeLifecycleOwner(this)
-        composeView.setViewTreeViewModelStoreOwner(this)
-        composeView.setViewTreeSavedStateRegistryOwner(this)
-        composeView.setContent { GhostTypeKeyboardUI(service = this@GhostTypeService) }
-        return composeView
     }
 
     /**
@@ -460,8 +440,9 @@ class GhostTypeService : InputMethodService(),
     override fun onDestroy() {
         clipboardManager.removePrimaryClipChangedListener(clipListener)
         sensorManager?.unregisterListener(this)
-        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
-        viewModelStore.clear()
+        keyboardView?.dispose()
+        keyboardView = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 }
