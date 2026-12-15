@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.Log
+import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -586,7 +587,7 @@ class GhostTypeNativeKeyboardView(
         action: () -> Unit
     ): TextView = TextView(context).apply {
         this.text = text
-        textSize = textSize.toFloat()
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize.toFloat())
         gravity = Gravity.CENTER
         setTextColor(if (whiteText) Color.WHITE else if (color == 0xFFD9D9D9.toInt() || color == 0xFFA6A6A6.toInt()) Color.BLACK else Color.WHITE)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
