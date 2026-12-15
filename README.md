@@ -1,20 +1,14 @@
 # GhostType Android Keyboard
 
-This Android app packages the web keyboard in [`ghosttype-web-keyboard.zip`](ghosttype-web-keyboard.zip) as a real Android **InputMethodService**. The archive is kept at the repository root, and its original HTML, CSS, JavaScript, and README are extracted unchanged under `app/src/main/assets/webkeyboard/`. The IME uses that keyboard UI with a small Android bridge so key presses, deletion, autocorrection, suggestions, and Enter go to the focused text field in other apps.
+The app now follows the usage described in [`ghosttype-web-keyboard.zip`](ghosttype-web-keyboard.zip): launching GhostType opens its complete web keyboard screen with the editor, toolbar, suggestions, multi-layer keys, emoji drawer, and sound control. The ZIP is preserved at the repository root, and its original HTML, CSS, JavaScript, and README are extracted unchanged into `app/src/main/assets/webkeyboard/`. The Android WebView only provides the local app shell and native clipboard support for the existing Copy button.
 
-## Install and enable
-
-1. Install the Debug APK from the latest GitHub Actions artifact.
-2. Open GhostType and tap **Enable GhostType keyboard**.
-3. Enable GhostType in Android's input-method settings.
-4. Tap **Select GhostType keyboard** and choose it.
-5. Tap the test field in GhostType or any app to type with the keyboard.
+The APK also registers GhostType as an Android input method. That compact keyboard-only surface forwards key presses, backspace, autocorrection, suggestions, and Enter to the focused field in other apps. Enable and select GhostType from Android's input-method settings if you want to use it outside the standalone app.
 
 ## Download APKs
 
 Every push and manual workflow run builds Debug and Release APKs. Open **Actions**, select the latest **GhostType Web Keyboard APK** workflow, and download the `GhostType-Web-Keyboard-<run number>` artifact. The Debug APK is easiest to install for testing.
 
-The workflow verifies the archive, checks that extracted files match the ZIP, builds both variants, and confirms the APK registers the IME and contains its web assets.
+The workflow verifies the archive and extracted files, builds both variants, and confirms that the launcher app, Android IME service, and web assets are packaged.
 
 ## Build locally
 
