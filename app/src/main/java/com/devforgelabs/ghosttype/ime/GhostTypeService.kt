@@ -13,9 +13,10 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.*
 import androidx.savedstate.SavedStateRegistry
@@ -150,20 +151,18 @@ class GhostTypeService : InputMethodService(),
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onCreateInputView(): View {
-        val composeView = object : AbstractComposeView(this) {
-            init {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(lifecycle))
-            }
-
-            @Composable
-            override fun Content() {
-                GhostTypeKeyboardUI(service = this@GhostTypeService)
-            }
+        val composeView = ComposeView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(lifecycle))
         }
         // Attach ownership directly to the IME root view so Compose works across OEM window trees.
         composeView.setViewTreeLifecycleOwner(this)
         composeView.setViewTreeViewModelStoreOwner(this)
         composeView.setViewTreeSavedStateRegistryOwner(this)
+        composeView.setContent { GhostTypeKeyboardUI(service = this@GhostTypeService) }
         return composeView
     }
 
