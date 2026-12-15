@@ -157,9 +157,11 @@ class GhostTypeService : InputMethodService(),
         // Start the Compose lifecycle when the view is created as well as when Android starts input.
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         val composeView = ComposeView(this).apply {
+            // IME hosts on some OEM builds measure wrap-content Compose roots as zero height.
+            // Give the keyboard a real viewport so Compose can measure and draw its rows.
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                (300 * resources.displayMetrics.density + 0.5f).toInt()
             )
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(lifecycle))
         }
